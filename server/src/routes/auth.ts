@@ -31,6 +31,18 @@ const loginLimiter = rateLimit({
   message: { error: 'Слишком много неудачных попыток, подожди 15 минут' },
 })
 
+// Второй лимит — на сам аккаунт: перебор одного пароля с многих IP он тоже остановит,
+// и не зависит от того, правильно ли настроен TRUST_PROXY за прокси хостинга
+const accountLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: config.isTest ? 1000 : 20,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `login:${String(req.body?.login ?? '').trim().toLowerCase().slice(0, 254)}`,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Слишком много неудачных попыток входа в этот аккаунт, подожди 15 минут' },
+})
+
 // Проверка ника дёргается на каждый ввод — у неё свой, мягкий лимит
 const usernameLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -88,7 +100,7 @@ authRouter.post('/register', authLimiter, async (req, res) => {
   res.status(201).json({ user: await getMe(userId) })
 })
 
-authRouter.post('/login', loginLimiter, async (req, res) => {
+authRouter.post('/login', loginLimiter, accountLoginLimiter, async (req, res) => {
   const { login, password } = loginSchema.parse(req.body)
 
   const user = await prisma.user.findUnique({

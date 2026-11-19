@@ -1,4 +1,5 @@
-const COLORS = ['#24533f', '#e2672f', '#3d6fb0', '#9b4dca', '#c0392b', '#2a9d8f', '#b07d2b', '#5c6b73']
+// цвета фишек игроков; на всех белая буква читается (контраст ≥ 4.5:1)
+const COLORS = ['#2f55d4', '#c0352c', '#1d2b55', '#7a3fbf', '#157a52', '#a3570b', '#b0306e', '#4a5470']
 
 function colorFor(name: string) {
   let hash = 0

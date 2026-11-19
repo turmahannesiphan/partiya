@@ -32,7 +32,8 @@ export function createApp() {
           'img-src': ["'self'", 'data:', 'https://*.tile.openstreetmap.org'],
           'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           'font-src': ["'self'", 'https://fonts.gstatic.com'],
-          'connect-src': ["'self'", 'ws:', 'wss:'],
+          // только свой адрес; ws(s)-вариант явно — старые Safari не считают его за 'self'
+          'connect-src': ["'self'", ...config.clientOrigins.map((o) => o.replace(/^http/, 'ws'))],
         },
       },
     }),

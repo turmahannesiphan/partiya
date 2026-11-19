@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ApiError, authApi } from '../api'
 import { afterLoginPath, useAuth } from '../auth/AuthContext'
 import { Field } from '../components/Field'
+import { TableScene } from '../components/TableScene'
 
 type Mode = 'login' | 'register'
 
@@ -16,10 +17,11 @@ export function AuthPage() {
           <img src="/favicon.svg" alt="" width={48} height={48} />
           <span>Партия</span>
         </div>
+        <TableScene />
         <h1>Найди, с кем сыграть</h1>
         <p>Чаты для настольщиков, игры рядом с домом, группы по интересам и клубы на карте.</p>
         <ul className="auth-points">
-          <li>Собирай партию за вечер</li>
+          <li>Собирай партию за вечер в Алматы</li>
           <li>Общайся в чатах игр и групп</li>
           <li>Прокачивай уровень, играя</li>
         </ul>
