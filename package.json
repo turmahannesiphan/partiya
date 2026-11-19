@@ -1,0 +1,19 @@
+{
+  "name": "partiya",
+  "private": true,
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "setup": "npm install && npm run db:setup -w server",
+    "dev": "concurrently -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client && npm run build -w server",
+    "start": "npm start -w server",
+    "test": "npm test -w server && npm test -w client",
+    "admin:create": "npm run admin:create -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
+  }
+}

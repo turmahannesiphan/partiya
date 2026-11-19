@@ -1,0 +1,250 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  username     String   @unique
+  passwordHash String
+  bio          String   @default("")
+  xp           Int      @default(0)
+  // user | moderator | admin
+  role         String   @default("user")
+  // заблокирован администратором: войти нельзя, в поиске не показываем
+  blockedAt    DateTime?
+  // city -> interests -> tutorial -> done
+  onboardingStep String   @default("city")
+  createdAt      DateTime @default(now())
+  lastSeenAt     DateTime @default(now())
+  // фото профиля: маленький JPEG (клиент сам ужимает до 256px), хранится прямо в базе
+  avatar         Bytes?
+  avatarVersion  Int      @default(0)
+
+  cityId Int?
+  city   City? @relation(fields: [cityId], references: [id])
+
+  sessions    Session[]
+  interests   UserInterest[]
+  memberships ConversationMember[]
+  messages    Message[]
+  hostedGames Game[]
+  ownedGroups Group[]
+  xpEvents    XpEvent[]
+  blocking    UserBlock[] @relation("blocker")
+  blockedBy   UserBlock[] @relation("blocked")
+  reactions   Reaction[]
+  reportsMade Report[]    @relation("reporter")
+  reportsOn   Report[]    @relation("reportedUser")
+}
+
+// Личная блокировка: заблокированный не может писать в личку и не видит тебя в поиске
+model UserBlock {
+  blockerId Int
+  blockedId Int
+  createdAt DateTime @default(now())
+  blocker   User     @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+model Session {
+  id        Int      @id @default(autoincrement())
+  // в базе только sha256 от токена, сам токен живёт в httpOnly cookie
+  tokenHash String   @unique
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model City {
+  id   Int    @id @default(autoincrement())
+  name String @unique
+  lat  Float
+  lng  Float
+
+  users     User[]
+  locations Location[]
+  games     Game[]
+  groups    Group[]
+}
+
+model Interest {
+  id    Int            @id @default(autoincrement())
+  slug  String         @unique
+  name  String
+  users UserInterest[]
+}
+
+model UserInterest {
+  userId     Int
+  interestId Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interest   Interest @relation(fields: [interestId], references: [id], onDelete: Cascade)
+
+  @@id([userId, interestId])
+}
+
+model Location {
+  id          Int     @id @default(autoincrement())
+  name        String
+  address     String
+  kind        String // club | anticafe | bar | library
+  description String  @default("")
+  lat         Float
+  lng         Float
+  rating      Float?
+  recommended Boolean @default(false)
+  cityId      Int
+  city        City    @relation(fields: [cityId], references: [id])
+  games       Game[]
+
+  @@index([cityId])
+}
+
+model Conversation {
+  id            Int      @id @default(autoincrement())
+  type          String // direct | group | game
+  // "minId:maxId" для личек, чтобы не плодить дубли
+  directKey     String?  @unique
+  createdAt     DateTime @default(now())
+  lastMessageAt DateTime @default(now())
+
+  members  ConversationMember[]
+  messages Message[]
+  group    Group?
+  game     Game?
+}
+
+model ConversationMember {
+  conversationId    Int
+  userId            Int
+  role              String       @default("member") // owner | member
+  lastReadMessageId Int          @default(0)
+  joinedAt          DateTime     @default(now())
+  conversation      Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id             Int          @id @default(autoincrement())
+  conversationId Int
+  senderId       Int?
+  body           String
+  kind           String       @default("text") // text | system
+  // генерит клиент; по нему отсекаем дубли при повторной отправке
+  clientId       String?
+  createdAt      DateTime     @default(now())
+  // удалено модератором: строку оставляем, чтобы не ломать курсоры и прочитанность
+  deletedAt      DateTime?
+  replyToId      Int?
+  replyTo        Message?     @relation("replies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies        Message[]    @relation("replies")
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User?        @relation(fields: [senderId], references: [id], onDelete: SetNull)
+  reactions      Reaction[]
+  reports        Report[]
+
+  @@unique([senderId, clientId])
+  @@index([conversationId, id])
+}
+
+model Group {
+  id             Int          @id @default(autoincrement())
+  name           String
+  // name в нижнем регистре и с ё→е: LIKE в SQLite не умеет без учёта регистра для кириллицы
+  searchName     String       @default("")
+  description    String       @default("")
+  createdAt      DateTime     @default(now())
+  cityId         Int?
+  city           City?        @relation(fields: [cityId], references: [id])
+  ownerId        Int
+  owner          User         @relation(fields: [ownerId], references: [id])
+  conversationId Int          @unique
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([cityId])
+  @@index([ownerId])
+}
+
+model Game {
+  id             Int          @id @default(autoincrement())
+  title          String
+  gameName       String       @default("")
+  description    String       @default("")
+  // своё место, если площадки нет в списке: «дома у Армана, Абая 52»
+  place          String       @default("")
+  startsAt       DateTime
+  maxPlayers     Int
+  createdAt      DateTime     @default(now())
+  cityId         Int
+  city           City         @relation(fields: [cityId], references: [id])
+  locationId     Int?
+  location       Location?    @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  hostId         Int
+  host           User         @relation(fields: [hostId], references: [id])
+  conversationId Int          @unique
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([cityId, startsAt])
+  // список игр без города фильтрует только по дате
+  @@index([startsAt])
+  @@index([hostId])
+  @@index([locationId])
+}
+
+// Журнал начислений опыта. Уникальный ключ не даёт фармить xp,
+// например выходя из игры и заходя обратно
+model XpEvent {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  reason    String
+  refId     Int      @default(0)
+  amount    Int
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, reason, refId])
+}
+
+model Reaction {
+  messageId Int
+  userId    Int
+  emoji     String
+  createdAt DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId, emoji])
+}
+
+// Жалоба на сообщение или на игрока. status: open | resolved
+model Report {
+  id             Int       @id @default(autoincrement())
+  reporterId     Int
+  reportedUserId Int?
+  messageId      Int?
+  reason         String
+  status         String    @default("open")
+  createdAt      DateTime  @default(now())
+  resolvedAt     DateTime?
+  reporter       User      @relation("reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUser   User?     @relation("reportedUser", fields: [reportedUserId], references: [id], onDelete: Cascade)
+  message        Message?  @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+}

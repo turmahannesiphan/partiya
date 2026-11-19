@@ -1,0 +1,132 @@
+import { Router } from 'express'
+import rateLimit from 'express-rate-limit'
+import { z } from 'zod'
+import { config } from '../config'
+import { isUniqueViolation, prisma } from '../db'
+import { conflict, forbidden, unauthorized } from '../lib/errors'
+import { hashPassword, verifyPassword } from '../lib/password'
+import { createSession, deleteSession, SESSION_COOKIE, sessionCookieOptions } from '../lib/session'
+import { emailSchema, passwordSchema, usernameSchema } from '../lib/validation'
+import { requireAuth } from '../middleware/auth'
+import { getMe } from '../services/users'
+import { disconnectSession } from '../socket/realtime'
+
+export const authRouter = Router()
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: config.isTest ? 1000 : 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Слишком много попыток, попробуй позже' },
+})
+
+// Успешные входы не считаем — лимит нужен против перебора пароля
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: config.isTest ? 1000 : 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Слишком много неудачных попыток, подожди 15 минут' },
+})
+
+// Проверка ника дёргается на каждый ввод — у неё свой, мягкий лимит
+const usernameLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: config.isTest ? 1000 : 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Слишком много проверок, попробуй позже' },
+})
+
+const registerSchema = z
+  .object({
+    email: emailSchema,
+    username: usernameSchema,
+    password: passwordSchema,
+    passwordConfirm: z.string(),
+  })
+  .refine((d) => d.password === d.passwordConfirm, {
+    path: ['passwordConfirm'],
+    message: 'Пароли не совпадают',
+  })
+
+const loginSchema = z.object({
+  login: z.string().trim().toLowerCase().min(1).max(254),
+  password: z.string().min(1).max(200),
+})
+
+authRouter.post('/register', authLimiter, async (req, res) => {
+  const data = registerSchema.parse(req.body)
+
+  const taken = await prisma.user.findFirst({
+    where: { OR: [{ email: data.email }, { username: data.username }] },
+    select: { email: true, username: true },
+  })
+  if (taken) {
+    const fields: Record<string, string> = {}
+    if (taken.email === data.email) fields.email = 'Этот email уже зарегистрирован'
+    if (taken.username === data.username) fields.username = 'Этот ник уже занят'
+    throw conflict('Аккаунт уже существует', fields)
+  }
+
+  const passwordHash = await hashPassword(data.password)
+  let userId: number
+  try {
+    const user = await prisma.user.create({
+      data: { email: data.email, username: data.username, passwordHash },
+    })
+    userId = user.id
+  } catch (err) {
+    if (isUniqueViolation(err)) throw conflict('Email или ник уже заняты')
+    throw err
+  }
+
+  const token = await createSession(userId)
+  res.cookie(SESSION_COOKIE, token, sessionCookieOptions())
+  res.status(201).json({ user: await getMe(userId) })
+})
+
+authRouter.post('/login', loginLimiter, async (req, res) => {
+  const { login, password } = loginSchema.parse(req.body)
+
+  const user = await prisma.user.findUnique({
+    where: login.includes('@') ? { email: login } : { username: login },
+    select: { id: true, passwordHash: true, blockedAt: true },
+  })
+
+  const ok = await verifyPassword(password, user?.passwordHash)
+  // одна и та же ошибка, чтобы нельзя было проверить, есть ли такой логин
+  if (!user || !ok) throw unauthorized('Неверный логин или пароль')
+  // о блокировке говорим только тому, кто знает пароль
+  if (user.blockedAt) throw forbidden('Аккаунт заблокирован администратором')
+
+  const token = await createSession(user.id)
+  res.cookie(SESSION_COOKIE, token, sessionCookieOptions())
+  res.json({ user: await getMe(user.id) })
+})
+
+authRouter.post('/logout', async (req, res) => {
+  if (req.sessionId) {
+    await deleteSession(req.sessionId)
+    disconnectSession(req.sessionId)
+  }
+  const { maxAge: _maxAge, ...opts } = sessionCookieOptions()
+  res.clearCookie(SESSION_COOKIE, opts)
+  res.status(204).end()
+})
+
+authRouter.get('/me', requireAuth, async (req, res) => {
+  res.json({ user: await getMe(req.userId!) })
+})
+
+authRouter.get('/username-available', usernameLimiter, async (req, res) => {
+  const parsed = usernameSchema.safeParse(req.query.username)
+  if (!parsed.success) {
+    res.json({ available: false, reason: parsed.error.issues[0].message })
+    return
+  }
+  const user = await prisma.user.findUnique({ where: { username: parsed.data }, select: { id: true } })
+  res.json({ available: !user, reason: user ? 'Этот ник уже занят' : null })
+})

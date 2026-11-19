@@ -1,0 +1,27 @@
+# Render Blueprint: один бесплатный веб-сервис отдаёт и API, и собранный фронт.
+# База — бесплатный PostgreSQL в Neon, строку подключения вставляешь в DATABASE_URL при создании.
+services:
+  - type: web
+    name: partiya
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod -w server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      # Render стоит за одним прокси — иначе лимит попыток входа считался бы на всех сразу
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
