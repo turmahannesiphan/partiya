@@ -29,13 +29,16 @@ export function createApp() {
     helmet({
       contentSecurityPolicy: {
         directives: {
-          'img-src': ["'self'", 'data:', 'https://*.tile.openstreetmap.org'],
+          'img-src': ["'self'", 'data:', 'https://tile.openstreetmap.org'],
           'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           'font-src': ["'self'", 'https://fonts.gstatic.com'],
           // только свой адрес; ws(s)-вариант явно — старые Safari не считают его за 'self'
           'connect-src': ["'self'", ...config.clientOrigins.map((o) => o.replace(/^http/, 'ws'))],
         },
       },
+      // OpenStreetMap не отдаёт тайлы без Referer (по умолчанию helmet его вырезает).
+      // Чужим сайтам уходит только адрес нашего сайта, без пути страницы
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     }),
   )
   app.use(express.json({ limit: '50kb' }))

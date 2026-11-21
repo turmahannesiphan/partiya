@@ -183,7 +183,7 @@ function LocationModal({ location, cities, onClose, onSaved }: Props) {
             <MapContainer key={city.id} center={point ?? [city.lat, city.lng]} zoom={13} className="map" scrollWheelZoom>
               <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
               />
               <PickPoint onPick={(lat, lng) => { setPoint([lat, lng]); setErrors(({ point: _p, ...rest }) => rest) }} />
               {point && <Marker position={point} icon={pin} />}
