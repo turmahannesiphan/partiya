@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Game" ADD COLUMN     "placeLat" DOUBLE PRECISION,
+ADD COLUMN     "placeLng" DOUBLE PRECISION;

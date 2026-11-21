@@ -3,13 +3,14 @@ import { isUniqueViolation, isWriteConflict, prisma } from '../db'
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors'
 import { joinConversation } from '../socket/realtime'
 import { deleteConversation } from './admin'
+import { geocode } from './geocode'
 import { joinedSet, postSystemMessage, removeMember } from './chat'
 import { awardXp } from './xp'
 
 const gameInclude = {
   host: { select: { id: true, username: true } },
   location: { select: { id: true, name: true, address: true, lat: true, lng: true } },
-  city: { select: { id: true, name: true } },
+  city: { select: { id: true, name: true, lat: true, lng: true } },
   conversation: { select: { _count: { select: { members: true } } } },
 } satisfies Prisma.GameInclude
 
@@ -27,7 +28,13 @@ function toGameDto(g: GameRow, joined: boolean) {
     playersCount: g.conversation._count.members,
     host: g.host,
     location: g.location,
-    city: g.city,
+    city: { id: g.city.id, name: g.city.name },
+    // где ставить метку на карте: площадка из списка или своё место
+    point: g.location
+      ? { lat: g.location.lat, lng: g.location.lng }
+      : g.placeLat !== null && g.placeLng !== null
+        ? { lat: g.placeLat, lng: g.placeLng }
+        : null,
     joined,
     // id чата отдаём всегда: доступ проверяет сам чат, а модерации он нужен без вступления
     conversationId: g.conversationId,
@@ -64,6 +71,18 @@ type CreateGameInput = {
   startsAt: Date
   maxPlayers: number
   locationId?: number | null
+  placeLat?: number | null
+  placeLng?: number | null
+}
+
+// Точка своего места: что поставил организатор, иначе ищем по адресу.
+// Не нашлось — не беда, игра просто не появится на карте
+async function placePoint(input: CreateGameInput, cityId: number) {
+  if (input.locationId || !input.place) return { placeLat: null, placeLng: null }
+  if (input.placeLat != null && input.placeLng != null) return { placeLat: input.placeLat, placeLng: input.placeLng }
+  const city = await prisma.city.findUniqueOrThrow({ where: { id: cityId }, select: { lat: true, lng: true } })
+  const point = await geocode(input.place, city)
+  return { placeLat: point?.lat ?? null, placeLng: point?.lng ?? null }
 }
 
 export async function createGame(userId: number, input: CreateGameInput) {
@@ -78,6 +97,7 @@ export async function createGame(userId: number, input: CreateGameInput) {
     cityId = location.cityId
   }
   if (!cityId) throw badRequest('Сначала выбери город в профиле')
+  const point = await placePoint(input, cityId)
 
   const game = await prisma.game.create({
     data: {
@@ -85,6 +105,7 @@ export async function createGame(userId: number, input: CreateGameInput) {
       gameName: input.gameName,
       description: input.description,
       place: input.locationId ? '' : input.place,
+      ...point,
       startsAt: input.startsAt,
       maxPlayers: input.maxPlayers,
       location: input.locationId ? { connect: { id: input.locationId } } : undefined,
@@ -168,6 +189,7 @@ export async function updateGame(userId: number, gameId: number, input: CreateGa
     if (!location) throw badRequest('Локация не найдена', { locationId: 'Такой локации нет' })
     cityId = location.cityId
   }
+  const point = await placePoint(input, cityId)
 
   await prisma.game.update({
     where: { id: gameId },
@@ -176,6 +198,7 @@ export async function updateGame(userId: number, gameId: number, input: CreateGa
       gameName: input.gameName,
       description: input.description,
       place: input.locationId ? '' : input.place,
+      ...point,
       startsAt: input.startsAt,
       maxPlayers: input.maxPlayers,
       locationId: input.locationId ?? null,
@@ -194,4 +217,18 @@ export async function updateGame(userId: number, gameId: number, input: CreateGa
 export async function cancelGame(userId: number, gameId: number) {
   const game = await hostedGame(userId, gameId)
   await deleteConversation(game.conversationId)
+}
+
+// Игры, созданные до появления точек (или когда поиск адреса не ответил), — ищем им место
+// при запуске сервера. По одной в секунду, так что для пары десятков игр это фоном
+export async function backfillGamePoints() {
+  const games = await prisma.game.findMany({
+    where: { locationId: null, place: { not: '' }, placeLat: null, startsAt: { gte: new Date() } },
+    select: { id: true, place: true, city: { select: { lat: true, lng: true } } },
+    take: 30,
+  })
+  for (const g of games) {
+    const point = await geocode(g.place, g.city)
+    if (point) await prisma.game.update({ where: { id: g.id }, data: { placeLat: point.lat, placeLng: point.lng } })
+  }
 }

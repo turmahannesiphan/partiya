@@ -66,6 +66,8 @@ export type CreateGameData = {
   startsAt: string
   maxPlayers: number
   locationId: number | null
+  placeLat?: number | null
+  placeLng?: number | null
 }
 
 export const gamesApi = {
@@ -73,6 +75,7 @@ export const gamesApi = {
   get: (id: number) => http<{ game: Game }>(`/games/${id}`),
   create: (data: CreateGameData) => http<{ game: Game }>('/games', { method: 'POST', body: data }),
   update: (id: number, data: CreateGameData) => http<{ game: Game }>(`/games/${id}`, { method: 'PUT', body: data }),
+  geocode: (q: string) => http<{ point: { lat: number; lng: number } | null }>(`/games/geocode?q=${encodeURIComponent(q)}`),
   cancel: (id: number) => http<void>(`/games/${id}`, { method: 'DELETE' }),
   join: (id: number) => http<{ game: Game }>(`/games/${id}/join`, { method: 'POST' }),
   leave: (id: number) => http<{ game: Game }>(`/games/${id}/leave`, { method: 'POST' }),

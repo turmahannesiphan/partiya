@@ -1,9 +1,12 @@
 import { Router } from 'express'
+import rateLimit from 'express-rate-limit'
+import { config } from '../config'
 import { z } from 'zod'
 import { prisma } from '../db'
 import { id } from '../lib/validation'
 import { currentUser } from '../middleware/auth'
 import { createLimiter } from '../middleware/rateLimit'
+import { geocode } from '../services/geocode'
 import { cancelGame, createGame, getGame, joinGame, leaveGame, listGames, updateGame } from '../services/games'
 
 export const gamesRouter = Router()
@@ -16,6 +19,18 @@ const createSchema = z.object({
   startsAt: z.coerce.date({ error: 'Укажи дату и время' }),
   maxPlayers: z.coerce.number().int().min(2, 'Хотя бы 2 игрока').max(30, 'Не больше 30'),
   locationId: id.nullish(),
+  placeLat: z.number().min(-90).max(90).nullish(),
+  placeLng: z.number().min(-180).max(180).nullish(),
+})
+
+// поиск адреса для формы игры — ходит во внешний сервис, поэтому свой лимит на пользователя
+const geocodeLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: config.isTest ? 1000 : 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `user:${req.userId}`,
+  message: { error: 'Слишком часто ищешь адрес, подожди минуту' },
 })
 
 gamesRouter.get('/', async (req, res) => {
@@ -26,6 +41,17 @@ gamesRouter.get('/', async (req, res) => {
     cityId = user?.cityId ?? undefined
   }
   res.json({ games: await listGames(me.id, cityId) })
+})
+
+gamesRouter.get('/geocode', geocodeLimiter, async (req, res) => {
+  const me = currentUser(req)
+  const q = z.string().trim().min(3).max(120).parse(req.query.q)
+  const user = await prisma.user.findUnique({ where: { id: me.id }, select: { city: { select: { lat: true, lng: true } } } })
+  if (!user?.city) {
+    res.json({ point: null })
+    return
+  }
+  res.json({ point: await geocode(q, user.city) })
 })
 
 gamesRouter.post('/', createLimiter, async (req, res) => {

@@ -952,3 +952,4 @@ button.chip:hover { border-color: var(--primary); }
   .chat-head-share { display: none; }
   .chat-head .btn-sm { min-height: 36px; padding: 6px 10px; }
 }
+.find-btn { align-self: flex-start; }

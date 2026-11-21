@@ -1,11 +1,9 @@
-import 'leaflet/dist/leaflet.css'
-import L from 'leaflet'
 import { useEffect, useState, type FormEvent } from 'react'
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import { adminApi, ApiError, metaApi } from '../../api'
 import type { AdminLocation, City, Location, LocationInput } from '../../api/types'
 import { Field } from '../../components/Field'
 import { Modal } from '../../components/Modal'
+import { PointPicker } from '../../components/PointPicker'
 
 const KINDS: { id: Location['kind']; label: string }[] = [
   { id: 'anticafe', label: 'Антикафе' },
@@ -14,8 +12,6 @@ const KINDS: { id: Location['kind']; label: string }[] = [
   { id: 'library', label: 'Библиотека' },
 ]
 const KIND_LABEL = Object.fromEntries(KINDS.map((k) => [k.id, k.label])) as Record<Location['kind'], string>
-
-const pin = L.divIcon({ className: '', html: '<div class="pin pin-gold">★</div>', iconSize: [32, 32], iconAnchor: [16, 32] })
 
 export function LocationsTab() {
   const [items, setItems] = useState<AdminLocation[] | null>(null)
@@ -96,17 +92,6 @@ export function LocationsTab() {
   )
 }
 
-function PickPoint({ onPick }: { onPick: (lat: number, lng: number) => void }) {
-  const map = useMap()
-  // карта создаётся, пока окно ещё открывается, и считает свой размер нулевым — пересчитываем
-  useEffect(() => {
-    const timer = setTimeout(() => map.invalidateSize(), 100)
-    return () => clearTimeout(timer)
-  }, [map])
-  useMapEvents({ click: (e) => onPick(e.latlng.lat, e.latlng.lng) })
-  return null
-}
-
 type Props = { location: AdminLocation | null; cities: City[]; onClose: () => void; onSaved: (l: AdminLocation) => void }
 
 function LocationModal({ location, cities, onClose, onSaved }: Props) {
@@ -179,16 +164,15 @@ function LocationModal({ location, cities, onClose, onSaved }: Props) {
           <input className="input" value={form.address} onChange={(e) => set('address', e.target.value)} maxLength={120} placeholder="пр. Абая, 52" />
         </Field>
         <Field label="Точка на карте" error={errors.point} hint={point ? 'Нажми в другое место, чтобы передвинуть' : 'Нажми на карту'}>
-          <div className="pick-map">
-            <MapContainer key={city.id} center={point ?? [city.lat, city.lng]} zoom={13} className="map" scrollWheelZoom>
-              <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-              />
-              <PickPoint onPick={(lat, lng) => { setPoint([lat, lng]); setErrors(({ point: _p, ...rest }) => rest) }} />
-              {point && <Marker position={point} icon={pin} />}
-            </MapContainer>
-          </div>
+          <PointPicker
+            key={city.id}
+            center={[city.lat, city.lng]}
+            point={point}
+            onPick={(p) => {
+              setPoint(p)
+              setErrors(({ point: _p, ...rest }) => rest)
+            }}
+          />
         </Field>
         <Field label="Описание" error={errors.description}>
           <textarea className="input" rows={2} value={form.description} onChange={(e) => set('description', e.target.value)} maxLength={500} placeholder="Сколько игр, есть ли кухня, цена часа" />

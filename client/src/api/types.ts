@@ -54,6 +54,8 @@ export type Game = {
   host: { id: number; username: string }
   location: Pick<Location, 'id' | 'name' | 'address' | 'lat' | 'lng'> | null
   city: { id: number; name: string }
+  // метка на карте: площадка или своё место; null — места на карте нет
+  point: { lat: number; lng: number } | null
   joined: boolean
   conversationId: number
 }

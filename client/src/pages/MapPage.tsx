@@ -53,7 +53,7 @@ export function MapPage() {
     }
   }, [user?.city?.id, attempt])
 
-  const gamesWithPlace = useMemo(() => games.filter((g) => g.location), [games])
+  const gamesWithPlace = useMemo(() => games.filter((g) => g.point), [games])
   const visibleLocations = filter === 'games' ? [] : filter === 'recommended' ? locations.filter((l) => l.recommended) : locations
   const visibleGames = filter === 'all' || filter === 'games' ? gamesWithPlace : []
 
@@ -84,11 +84,11 @@ export function MapPage() {
         <ul className="map-list">
           {visibleGames.map((g) => (
             <li key={`g${g.id}`}>
-              <button onClick={() => setFocus([g.location!.lat, g.location!.lng])}>
+              <button onClick={() => setFocus([g.point!.lat, g.point!.lng])}>
                 <span className="dot dot-green" />
                 <span>
                   <strong>{g.title}</strong>
-                  <span className="muted">{formatGameDate(g.startsAt)} · {g.location!.name}</span>
+                  <span className="muted">{formatGameDate(g.startsAt)} · {g.location?.name ?? g.place}</span>
                 </span>
               </button>
             </li>
@@ -106,8 +106,7 @@ export function MapPage() {
           ))}
           {visibleGames.length + visibleLocations.length === 0 && (
             <li className="muted">
-              На карте только игры в площадках из списка, а их в городе пока нет. Игры со своим адресом — в разделе{' '}
-              <Link to="/games">«Игры»</Link>.
+              На карте пока пусто. Создай игру в разделе <Link to="/games">«Игры»</Link> и укажи адрес — она появится здесь.
             </li>
           )}
         </ul>
@@ -133,16 +132,16 @@ export function MapPage() {
         ))}
 
         {visibleGames.map((g) => (
-          <Marker key={`g${g.id}`} position={[g.location!.lat, g.location!.lng]} icon={icons.game} zIndexOffset={500}>
+          <Marker key={`g${g.id}`} position={[g.point!.lat, g.point!.lng]} icon={icons.game} zIndexOffset={500}>
             <Popup>
               <strong>{g.title}</strong>
               {g.gameName && <div>{g.gameName}</div>}
               <div>{formatGameDate(g.startsAt)}</div>
-              <div>{g.location!.name}</div>
+              <div>{g.location ? `${g.location.name}, ${g.location.address}` : g.place}</div>
               <div>
                 Игроков: {g.playersCount}/{g.maxPlayers}
               </div>
-              <Link to={`/games#game-${g.id}`}>Подробнее →</Link>
+              <Link to={`/games/${g.id}`}>Подробнее</Link>
             </Popup>
           </Marker>
         ))}

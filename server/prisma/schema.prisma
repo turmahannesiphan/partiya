@@ -188,6 +188,9 @@ model Game {
   description    String       @default("")
   // своё место, если площадки нет в списке: «дома у Армана, Абая 52»
   place          String       @default("")
+  // точка своего места на карте: нашли по адресу или организатор поставил сам
+  placeLat       Float?
+  placeLng       Float?
   startsAt       DateTime
   maxPlayers     Int
   createdAt      DateTime     @default(now())

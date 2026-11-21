@@ -2,6 +2,7 @@ import { createApp } from './app'
 import { config } from './config'
 import { prisma } from './db'
 import { deleteExpiredSessions } from './lib/session'
+import { backfillGamePoints } from './services/games'
 
 const { server, io } = createApp()
 
@@ -14,6 +15,8 @@ const cleanup = setInterval(() => {
   deleteExpiredSessions().catch((err) => console.error('session cleanup failed', err))
 }, 60 * 60 * 1000)
 cleanup.unref()
+
+backfillGamePoints().catch((err) => console.error('game points backfill failed', err))
 
 async function shutdown() {
   clearInterval(cleanup)

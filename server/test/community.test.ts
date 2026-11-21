@@ -137,6 +137,33 @@ describe('игры', () => {
   })
 })
 
+describe('игры на карте', () => {
+  it('своё место с точкой попадает на карту, без адреса — нет; точка сбрасывается при выборе площадки', async () => {
+    const host = await registerUser(ctx.app, 'host')
+    const city = await withCity(host)
+    const startsAt = new Date(Date.now() + 86400000).toISOString()
+    const send = (body: object) => request(ctx.app).post('/api/games').set('Cookie', host.cookie).send({ title: 'На карте', startsAt, maxPlayers: 4, ...body })
+
+    const withPoint = (await send({ place: 'PlatformA, пр. Абылай хана, 125', placeLat: 43.2469, placeLng: 76.9417 }).expect(201)).body.game
+    expect(withPoint.point).toEqual({ lat: 43.2469, lng: 76.9417 })
+
+    const noPlace = (await send({ placeLat: 43.2, placeLng: 76.9 }).expect(201)).body.game
+    expect(noPlace.point).toBeNull()
+
+    const { prisma } = await import('../src/db')
+    const club = await prisma.location.create({
+      data: { name: 'Клуб', address: 'Абая 1', kind: 'club', lat: 10, lng: 20, cityId: city.id },
+    })
+    const moved = await request(ctx.app)
+      .put(`/api/games/${withPoint.id}`)
+      .set('Cookie', host.cookie)
+      .send({ title: 'На карте', startsAt, maxPlayers: 4, locationId: club.id, placeLat: 1, placeLng: 2 })
+      .expect(200)
+    expect(moved.body.game.point).toEqual({ lat: 10, lng: 20 })
+    expect(moved.body.game.place).toBe('')
+  })
+})
+
 describe('rate limit', () => {
   it('по умолчанию X-Forwarded-For не доверяем — подделка заголовка не обходит лимит', async () => {
     const { app } = createApp()

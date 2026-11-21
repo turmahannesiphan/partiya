@@ -5,6 +5,7 @@ import type { Game, Location } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Field } from '../components/Field'
 import { Modal } from '../components/Modal'
+import { PointPicker, type LatLng } from '../components/PointPicker'
 import { ShareButton } from '../components/ShareButton'
 import { formatGameDate } from '../lib/format'
 import { isStaff } from '../lib/roles'
@@ -221,14 +222,43 @@ function GameModal({ game, onClose, onSaved }: { game: Game | null; onClose: () 
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const { user } = useAuth()
+  const [center, setCenter] = useState<LatLng>([43.2389, 76.8897])
+  // точка своего места; если не поставить, сервер сам поищет адрес при сохранении
+  const [point, setPoint] = useState<LatLng | null>(game && !game.location && game.point ? [game.point.lat, game.point.lng] : null)
+  const [finding, setFinding] = useState<'idle' | 'busy' | 'none'>('idle')
 
   useEffect(() => {
     metaApi.locations().then((r) => setLocations(r.locations)).catch(console.error)
-  }, [])
+    metaApi
+      .cities()
+      .then((r) => {
+        const city = r.cities.find((c) => c.id === user?.city?.id)
+        if (city) setCenter([city.lat, city.lng])
+      })
+      .catch(console.error)
+  }, [user?.city?.id])
 
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => {
     setForm((f) => ({ ...f, [key]: e.target.value }))
     setErrors(({ [key]: _old, ...rest }) => rest)
+    // адрес поменялся — старая точка уже не про него
+    if (key === 'place') {
+      setPoint(null)
+      setFinding('idle')
+    }
+  }
+
+  const findAddress = async () => {
+    setFinding('busy')
+    try {
+      const { point: found } = await gamesApi.geocode(form.place)
+      setPoint(found ? [found.lat, found.lng] : null)
+      setFinding(found ? 'idle' : 'none')
+    } catch (err) {
+      setErrors((e) => ({ ...e, place: err instanceof ApiError ? err.message : 'Не удалось найти адрес' }))
+      setFinding('idle')
+    }
   }
 
   const validate = () => {
@@ -256,6 +286,8 @@ function GameModal({ game, onClose, onSaved }: { game: Game | null; onClose: () 
       startsAt: new Date(form.startsAt).toISOString(),
       maxPlayers: Number(form.maxPlayers),
       locationId: form.locationId ? Number(form.locationId) : null,
+      placeLat: !form.locationId && point ? point[0] : null,
+      placeLng: !form.locationId && point ? point[1] : null,
     }
     try {
       const res = game ? await gamesApi.update(game.id, data) : await gamesApi.create(data)
@@ -301,6 +333,30 @@ function GameModal({ game, onClose, onSaved }: { game: Game | null; onClose: () 
         {!form.locationId && (
           <Field label="Где" error={errors.place} hint="Адрес или ориентир. Можно оставить пустым и договориться в чате">
             <input className="input" value={form.place} onChange={set('place')} placeholder="Антикафе на Абая 52" maxLength={120} />
+          </Field>
+        )}
+        {!form.locationId && form.place.trim().length >= 3 && (
+          <Field
+            label="Точка на карте"
+            hint={
+              finding === 'none'
+                ? 'По адресу не нашлось — нажми на карту, где вы играете'
+                : point
+                  ? 'Нажми в другое место, чтобы поправить'
+                  : 'Найди по адресу или нажми на карту. Можно пропустить — поищем сами при сохранении'
+            }
+          >
+            <button type="button" className="btn btn-ghost btn-sm find-btn" disabled={finding === 'busy'} onClick={findAddress}>
+              {finding === 'busy' ? 'Ищем…' : 'Найти по адресу'}
+            </button>
+            <PointPicker
+              center={center}
+              point={point}
+              onPick={(p) => {
+                setPoint(p)
+                setFinding('idle')
+              }}
+            />
           </Field>
         )}
         <Field label="Описание" error={errors.description}>
