@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { adminApi, ApiError, groupsApi } from '../api'
 import type { Group } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { ActionMenu, MenuItem, MenuItemDanger, MenuLink } from '../components/ActionMenu'
 import { Field } from '../components/Field'
 import { Modal } from '../components/Modal'
 import { ShareButton } from '../components/ShareButton'
@@ -112,6 +113,21 @@ export function GroupsPage() {
               <div className="card-top">
                 {g.city && <span className="tag">{g.city.name}</span>}
                 {mine && <span className="tag">твоя группа</span>}
+                {((g.joined && !mine) || (staff && !g.joined) || mine || staff) && (
+                  <ActionMenu label={`Ещё действия с группой «${g.name}»`}>
+                    {staff && !g.joined && <MenuLink to={`/chats/${g.conversationId}`}>Посмотреть чат</MenuLink>}
+                    {g.joined && !mine && (
+                      <MenuItem onSelect={() => leave(g)} disabled={pendingId === g.id}>
+                        Выйти из группы
+                      </MenuItem>
+                    )}
+                    {(mine || staff) && (
+                      <MenuItemDanger onSelect={() => remove(g, mine)} disabled={pendingId === g.id}>
+                        {mine ? 'Удалить группу' : 'Удалить (модерация)'}
+                      </MenuItemDanger>
+                    )}
+                  </ActionMenu>
+                )}
               </div>
               <h2>
                 <Link to={`/groups/${g.id}`} className="card-link">{g.name}</Link>
@@ -122,32 +138,15 @@ export function GroupsPage() {
               </div>
               <div className="card-actions">
                 {g.joined ? (
-                  <>
-                    <button className="btn btn-primary" onClick={() => navigate(`/chats/${g.conversationId}`)}>
-                      Открыть чат
-                    </button>
-                    {!mine && (
-                      <button className="btn btn-ghost" disabled={pendingId === g.id} onClick={() => leave(g)}>
-                        Выйти
-                      </button>
-                    )}
-                  </>
+                  <Link className="btn btn-primary" to={`/chats/${g.conversationId}`}>
+                    Открыть чат
+                  </Link>
                 ) : (
                   <button className="btn btn-primary" disabled={pendingId === g.id} aria-label={`Вступить в группу «${g.name}»`} onClick={() => join(g)}>
                     Вступить
                   </button>
                 )}
-                {staff && !g.joined && (
-                  <button className="btn btn-ghost" onClick={() => navigate(`/chats/${g.conversationId}`)}>
-                    Посмотреть чат
-                  </button>
-                )}
-                <ShareButton path={`/groups/${g.id}`} />
-              {(mine || staff) && (
-                  <button className={mine ? 'btn btn-ghost' : 'btn btn-danger'} disabled={pendingId === g.id} onClick={() => remove(g, mine)}>
-                    Удалить
-                  </button>
-                )}
+                <ShareButton path={`/groups/${g.id}`} className="btn btn-ghost btn-sm" />
               </div>
             </article>
           )

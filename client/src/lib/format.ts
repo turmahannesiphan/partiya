@@ -33,3 +33,20 @@ export function plural(n: number, one: string, few: string, many: string) {
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return few
   return many
 }
+
+const monthShortFmt = new Intl.DateTimeFormat('ru-RU', { month: 'short' })
+const weekdayFmt = new Intl.DateTimeFormat('ru-RU', { weekday: 'long' })
+
+// для «корешка» карточки игры: крупное число, месяц, день недели и время
+export function gameDateParts(iso: string) {
+  const d = new Date(iso)
+  const days = Math.round((startOfDay(d) - startOfDay(new Date())) / 86_400_000)
+  const relative = days === 0 ? 'Сегодня' : days === 1 ? 'Завтра' : days === 2 ? 'Послезавтра' : null
+  return {
+    day: d.getDate(),
+    month: monthShortFmt.format(d).replace('.', ''),
+    weekday: relative ?? weekdayFmt.format(d).replace(/^./, (c) => c.toUpperCase()),
+    time: timeFmt.format(d),
+    soon: days >= 0 && days <= 1,
+  }
+}
