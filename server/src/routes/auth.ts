@@ -3,9 +3,9 @@ import rateLimit from 'express-rate-limit'
 import { z } from 'zod'
 import { config } from '../config'
 import { isUniqueViolation, prisma } from '../db'
-import { conflict, forbidden, unauthorized } from '../lib/errors'
+import { badRequest, conflict, forbidden, unauthorized } from '../lib/errors'
 import { hashPassword, verifyPassword } from '../lib/password'
-import { createSession, deleteSession, SESSION_COOKIE, sessionCookieOptions } from '../lib/session'
+import { createSession, deleteOtherSessions, deleteSession, SESSION_COOKIE, sessionCookieOptions } from '../lib/session'
 import { emailSchema, passwordSchema, usernameSchema } from '../lib/validation'
 import { requireAuth } from '../middleware/auth'
 import { getMe } from '../services/users'
@@ -127,6 +127,56 @@ authRouter.post('/logout', async (req, res) => {
   const { maxAge: _maxAge, ...opts } = sessionCookieOptions()
   res.clearCookie(SESSION_COOKIE, opts)
   res.status(204).end()
+})
+
+// Неверный текущий пароль — тот же перебор, что и при входе, только из чужой открытой сессии
+const passwordChangeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: config.isTest ? 1000 : 5,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `user:${req.userId}`,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Слишком много попыток, подожди 15 минут' },
+})
+
+const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Введи текущий пароль').max(200),
+    password: passwordSchema,
+    passwordConfirm: z.string(),
+  })
+  .refine((d) => d.password === d.passwordConfirm, {
+    path: ['passwordConfirm'],
+    message: 'Пароли не совпадают',
+  })
+  .refine((d) => d.password !== d.currentPassword, {
+    path: ['password'],
+    message: 'Новый пароль совпадает со старым',
+  })
+
+async function logoutOtherDevices(userId: number, sessionId: number) {
+  const ids = await deleteOtherSessions(userId, sessionId)
+  ids.forEach(disconnectSession)
+  return ids.length
+}
+
+// Старый пароль мог утечь — поэтому после смены выкидываем все остальные устройства
+authRouter.post('/password', requireAuth, passwordChangeLimiter, async (req, res) => {
+  const data = changePasswordSchema.parse(req.body)
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId! }, select: { passwordHash: true } })
+  // 400, а не 401: клиент на 401 считает, что сессия кончилась, и выкидывает на вход
+  if (!(await verifyPassword(data.currentPassword, user.passwordHash))) {
+    throw badRequest('Неверный текущий пароль', { currentPassword: 'Неверный пароль' })
+  }
+
+  await prisma.user.update({ where: { id: req.userId! }, data: { passwordHash: await hashPassword(data.password) } })
+  await logoutOtherDevices(req.userId!, req.sessionId!)
+  res.status(204).end()
+})
+
+authRouter.post('/logout-others', requireAuth, async (req, res) => {
+  res.json({ count: await logoutOtherDevices(req.userId!, req.sessionId!) })
 })
 
 authRouter.get('/me', requireAuth, async (req, res) => {

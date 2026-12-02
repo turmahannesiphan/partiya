@@ -74,4 +74,45 @@ describe('auth', () => {
     await request(ctx.app).post('/api/auth/logout').set('Cookie', cookie).expect(204)
     await request(ctx.app).get('/api/auth/me').set('Cookie', cookie).expect(401)
   })
+
+  it('смена пароля требует текущий пароль и выкидывает другие устройства', async () => {
+    const { user, cookie } = await registerUser(ctx.app)
+    const login = await request(ctx.app)
+      .post('/api/auth/login')
+      .send({ login: user.username, password: 'secret123' })
+      .expect(200)
+    const otherDevice = (login.headers['set-cookie'] as unknown as string[])[0].split(';')[0]
+
+    const wrong = await request(ctx.app)
+      .post('/api/auth/password')
+      .set('Cookie', cookie)
+      .send({ currentPassword: 'nope12345', password: 'newsecret1', passwordConfirm: 'newsecret1' })
+      .expect(400)
+    expect(wrong.body.fields.currentPassword).toBeDefined()
+
+    await request(ctx.app)
+      .post('/api/auth/password')
+      .set('Cookie', cookie)
+      .send({ currentPassword: 'secret123', password: 'newsecret1', passwordConfirm: 'newsecret1' })
+      .expect(204)
+
+    await request(ctx.app).get('/api/auth/me').set('Cookie', cookie).expect(200)
+    await request(ctx.app).get('/api/auth/me').set('Cookie', otherDevice).expect(401)
+    await request(ctx.app).post('/api/auth/login').send({ login: user.username, password: 'secret123' }).expect(401)
+    await request(ctx.app).post('/api/auth/login').send({ login: user.username, password: 'newsecret1' }).expect(200)
+  })
+
+  it('выход со всех других устройств оставляет текущее', async () => {
+    const { user, cookie } = await registerUser(ctx.app)
+    const login = await request(ctx.app)
+      .post('/api/auth/login')
+      .send({ login: user.username, password: 'secret123' })
+      .expect(200)
+    const otherDevice = (login.headers['set-cookie'] as unknown as string[])[0].split(';')[0]
+
+    const res = await request(ctx.app).post('/api/auth/logout-others').set('Cookie', cookie).expect(200)
+    expect(res.body.count).toBe(1)
+    await request(ctx.app).get('/api/auth/me').set('Cookie', cookie).expect(200)
+    await request(ctx.app).get('/api/auth/me').set('Cookie', otherDevice).expect(401)
+  })
 })

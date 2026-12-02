@@ -43,6 +43,14 @@ export async function deleteSession(id: number) {
   await prisma.session.deleteMany({ where: { id } })
 }
 
+// Все сессии пользователя, кроме текущей. Возвращает id — чтобы отцепить их сокеты
+export async function deleteOtherSessions(userId: number, keepId: number) {
+  const others = await prisma.session.findMany({ where: { userId, id: { not: keepId } }, select: { id: true } })
+  const ids = others.map((s) => s.id)
+  if (ids.length) await prisma.session.deleteMany({ where: { id: { in: ids } } })
+  return ids
+}
+
 export async function deleteExpiredSessions() {
   await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } })
 }

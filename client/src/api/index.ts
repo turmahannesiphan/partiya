@@ -27,6 +27,9 @@ export const authApi = {
   register: (data: { email: string; username: string; password: string; passwordConfirm: string }) =>
     http<{ user: Me }>('/auth/register', { method: 'POST', body: data }),
   logout: () => http<void>('/auth/logout', { method: 'POST' }),
+  changePassword: (data: { currentPassword: string; password: string; passwordConfirm: string }) =>
+    http<void>('/auth/password', { method: 'POST', body: data }),
+  logoutOthers: () => http<{ count: number }>('/auth/logout-others', { method: 'POST' }),
   usernameAvailable: (username: string) =>
     http<{ available: boolean; reason: string | null }>(`/auth/username-available?username=${encodeURIComponent(username)}`),
 }

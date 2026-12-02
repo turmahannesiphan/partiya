@@ -5,6 +5,7 @@ import { Avatar } from '../components/Avatar'
 import { LevelProgress } from '../components/Level'
 import { CityPicker, InterestPicker } from '../components/Pickers'
 import { toSquareJpeg } from '../lib/image'
+import { SecurityPanel } from './profile/SecurityPanel'
 
 type Editing = null | 'city' | 'interests' | 'bio'
 
@@ -150,6 +151,8 @@ export function ProfilePage() {
       </section>
 
       {error && <div className="form-error" role="alert">{error}</div>}
+
+      <SecurityPanel />
 
       <button className="btn btn-danger" onClick={logout}>
         Выйти из аккаунта
