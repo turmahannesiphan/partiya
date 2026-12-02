@@ -103,6 +103,13 @@ describe('auth', () => {
     await request(ctx.app).post('/api/auth/login').send({ login: user.username, password: 'newsecret1' }).expect(200)
   })
 
+  it('на всё API стоит общий лимит — и по IP, и по аккаунту', async () => {
+    const { cookie } = await registerUser(ctx.app)
+    const res = await request(ctx.app).get('/api/auth/me').set('Cookie', cookie).expect(200)
+    // у /auth/me своих лимитов нет — минутное окно приходит только от общего
+    expect(res.headers['ratelimit-policy']).toMatch(/w=60\b/)
+  })
+
   it('выход со всех других устройств оставляет текущее', async () => {
     const { user, cookie } = await registerUser(ctx.app)
     const login = await request(ctx.app)

@@ -1,4 +1,4 @@
-import type { Server as HttpServer } from 'node:http'
+import type { IncomingMessage, Server as HttpServer } from 'node:http'
 
 import { parse as parseCookie } from 'cookie'
 import { Server, type Socket } from 'socket.io'
@@ -9,7 +9,7 @@ import { prisma } from '../db'
 import { HttpError } from '../lib/errors'
 import { findSession, SESSION_COOKIE } from '../lib/session'
 import { markRead, MAX_MESSAGE_LENGTH, sendMessage, toggleReaction } from '../services/chat'
-import { createRateLimiter } from './rateLimit'
+import { createKeyedLimiter, createRateLimiter } from './rateLimit'
 import { convRoom, sessionRoom, setIO, userRoom } from './realtime'
 
 type SocketData = { userId: number; username: string; sessionId: number }
@@ -31,6 +31,19 @@ const typingSchema = z.object({ conversationId: z.number().int().positive() })
 
 // сколько вкладок/устройств у юзера онлайн
 const onlineSockets = new Map<number, number>()
+const MAX_SOCKETS_PER_USER = config.isTest ? 1000 : 20
+// новые подключения с одного IP; переподключение после обрыва — это одно-два в минуту
+const connectLimiter = createKeyedLimiter(config.isTest ? 10_000 : 60, 60_000)
+
+// IP клиента с учётом прокси — так же, как его считает express при trust proxy
+function clientIp(req: IncomingMessage) {
+  const forwarded = String(req.headers['x-forwarded-for'] ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const chain = [...forwarded, req.socket.remoteAddress ?? '']
+  return chain[Math.max(0, chain.length - 1 - config.trustProxyHops)]
+}
 
 export function isOnline(userId: number) {
   return (onlineSockets.get(userId) ?? 0) > 0
@@ -40,9 +53,10 @@ export function createSocketServer(httpServer: HttpServer) {
   const io = new Server<any, any, any, SocketData>(httpServer, {
     cors: { origin: config.clientOrigins, credentials: true },
     // к WebSocket браузер CORS не применяет — Origin проверяем сами; без Origin бывает только same-origin polling
+    // вызывается только на новое подключение, не на каждый polling-запрос
     allowRequest: (req, cb) => {
       const origin = req.headers.origin
-      cb(null, !origin || isAllowedOrigin(origin))
+      cb(null, (!origin || isAllowedOrigin(origin)) && connectLimiter(clientIp(req)))
     },
     maxHttpBufferSize: 64 * 1024,
     pingInterval: 20_000,
@@ -55,6 +69,7 @@ export function createSocketServer(httpServer: HttpServer) {
       const cookies = parseCookie(socket.handshake.headers.cookie ?? '')
       const session = await findSession(cookies[SESSION_COOKIE])
       if (!session) return next(new Error('unauthorized'))
+      if ((onlineSockets.get(session.userId) ?? 0) >= MAX_SOCKETS_PER_USER) return next(new Error('too many connections'))
       socket.data = { userId: session.userId, username: session.user.username, sessionId: session.id }
       next()
     } catch (err) {

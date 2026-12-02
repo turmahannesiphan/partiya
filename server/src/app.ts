@@ -11,6 +11,7 @@ import { config } from './config'
 import { HttpError } from './lib/errors'
 import { isStaff } from './lib/roles'
 import { checkOrigin, loadSession, requireAuth, requireRole } from './middleware/auth'
+import { apiIpLimiter, apiUserLimiter } from './middleware/rateLimit'
 import { adminRouter } from './routes/admin'
 import { authRouter } from './routes/auth'
 import { conversationsRouter } from './routes/conversations'
@@ -52,8 +53,10 @@ export function createApp() {
   })
 
   const api = express.Router()
+  api.use(apiIpLimiter)
   api.use(checkOrigin)
   api.use(loadSession)
+  api.use(apiUserLimiter)
   api.use('/auth', authRouter)
   api.use('/me', requireAuth, meRouter)
   api.use('/users', requireAuth, usersRouter)

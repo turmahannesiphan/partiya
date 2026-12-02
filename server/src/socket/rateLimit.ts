@@ -9,3 +9,21 @@ export function createRateLimiter(limit: number, windowMs: number) {
     return true
   }
 }
+
+// Окно на ключ (IP) — для подключений, у которых ещё нет своего сокета
+export function createKeyedLimiter(limit: number, windowMs: number) {
+  const windows = new Map<string, { count: number; resetAt: number }>()
+  return (key: string) => {
+    const now = Date.now()
+    if (windows.size > 10_000) {
+      for (const [k, w] of windows) if (w.resetAt <= now) windows.delete(k)
+    }
+    const w = windows.get(key)
+    if (!w || w.resetAt <= now) {
+      windows.set(key, { count: 1, resetAt: now + windowMs })
+      return true
+    }
+    w.count++
+    return w.count <= limit
+  }
+}

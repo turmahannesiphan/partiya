@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { levelInfo } from '../src/lib/levels'
 import { likeSafe, searchKey } from '../src/lib/search'
 import { normalize } from '../src/services/geocode'
+import { createKeyedLimiter } from '../src/socket/rateLimit'
 
 describe('likeSafe', () => {
   it('без % и _ ищем как есть', () => {
@@ -43,4 +44,10 @@ describe('levelInfo', () => {
     expect(levelInfo(0, 'admin').level).toBeNull()
     expect(levelInfo(0, 'moderator').level).toBe(999)
   })
+})
+
+it('лимит подключений считается отдельно для каждого IP', () => {
+  const allow = createKeyedLimiter(2, 60_000)
+  expect([allow('1.1.1.1'), allow('1.1.1.1'), allow('1.1.1.1')]).toEqual([true, true, false])
+  expect(allow('2.2.2.2')).toBe(true)
 })
