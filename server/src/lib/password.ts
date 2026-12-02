@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs'
+
 import { config } from '../config'
 
 // Если юзера нет, всё равно гоняем bcrypt — иначе по времени ответа

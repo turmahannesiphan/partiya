@@ -1,14 +1,16 @@
 import type { Server as HttpServer } from 'node:http'
+
 import { parse as parseCookie } from 'cookie'
 import { Server, type Socket } from 'socket.io'
 import { z, ZodError } from 'zod'
+
 import { config, isAllowedOrigin } from '../config'
 import { prisma } from '../db'
 import { HttpError } from '../lib/errors'
 import { findSession, SESSION_COOKIE } from '../lib/session'
-import { MAX_MESSAGE_LENGTH, markRead, sendMessage, toggleReaction } from '../services/chat'
-import { convRoom, sessionRoom, setIO, userRoom } from './realtime'
+import { markRead, MAX_MESSAGE_LENGTH, sendMessage, toggleReaction } from '../services/chat'
 import { createRateLimiter } from './rateLimit'
+import { convRoom, sessionRoom, setIO, userRoom } from './realtime'
 
 type SocketData = { userId: number; username: string; sessionId: number }
 type AppSocket = Socket<any, any, any, SocketData>

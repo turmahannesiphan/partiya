@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react'
-import { ApiError, meApi } from '../api'
+
+import { meApi } from '../api'
 import { useAuth } from '../auth/AuthContext'
 import { Avatar } from '../components/Avatar'
 import { LevelProgress } from '../components/Level'
 import { CityPicker, InterestPicker } from '../components/Pickers'
+import { errorText } from '../lib/errors'
 import { toSquareJpeg } from '../lib/image'
 import { SecurityPanel } from './profile/SecurityPanel'
 
@@ -41,7 +43,7 @@ export function ProfilePage() {
       setUser(res.user)
       setEditing(null)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не удалось сохранить')
+      setError(errorText(err, 'Не удалось сохранить'))
     }
   }
 
@@ -52,7 +54,7 @@ export function ProfilePage() {
     try {
       setUser((await meApi.setAvatar(await toSquareJpeg(file))).user)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не получилось загрузить фото — попробуй другой файл')
+      setError(errorText(err, 'Не получилось загрузить фото — попробуй другой файл'))
     } finally {
       setPhotoBusy(false)
       if (fileRef.current) fileRef.current.value = ''

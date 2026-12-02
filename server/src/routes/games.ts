@@ -1,13 +1,12 @@
 import { Router } from 'express'
-import rateLimit from 'express-rate-limit'
-import { config } from '../config'
 import { z } from 'zod'
+
 import { prisma } from '../db'
 import { id } from '../lib/validation'
 import { currentUser } from '../middleware/auth'
-import { createLimiter } from '../middleware/rateLimit'
-import { geocode } from '../services/geocode'
+import { byUser, createLimiter, limiter } from '../middleware/rateLimit'
 import { cancelGame, createGame, getGame, joinGame, leaveGame, listGames, updateGame } from '../services/games'
+import { geocode } from '../services/geocode'
 
 export const gamesRouter = Router()
 
@@ -23,14 +22,12 @@ const createSchema = z.object({
   placeLng: z.number().min(-180).max(180).nullish(),
 })
 
-// поиск адреса для формы игры — ходит во внешний сервис, поэтому свой лимит на пользователя
-const geocodeLimiter = rateLimit({
+// поиск адреса ходит во внешний сервис — свой лимит на пользователя
+const geocodeLimiter = limiter({
   windowMs: 60 * 1000,
-  limit: config.isTest ? 1000 : 10,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  keyGenerator: (req) => `user:${req.userId}`,
-  message: { error: 'Слишком часто ищешь адрес, подожди минуту' },
+  limit: 10,
+  key: byUser,
+  message: 'Слишком часто ищешь адрес, подожди минуту',
 })
 
 gamesRouter.get('/', async (req, res) => {

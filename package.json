@@ -11,9 +11,16 @@
     "build": "npm run build -w client && npm run build -w server",
     "start": "npm start -w server",
     "test": "npm test -w server && npm test -w client",
-    "admin:create": "npm run admin:create -w server"
+    "admin:create": "npm run admin:create -w server",
+    "lint": "eslint ."
   },
   "devDependencies": {
-    "concurrently": "^9.2.5"
+    "@eslint/js": "^9.39.5",
+    "concurrently": "^9.2.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-simple-import-sort": "^14.0.0",
+    "globals": "^17.15.0",
+    "typescript-eslint": "^8.74.0"
   }
 }

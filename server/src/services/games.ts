@@ -1,10 +1,10 @@
 import { Prisma } from '@prisma/client'
+
 import { isUniqueViolation, isWriteConflict, prisma } from '../db'
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors'
 import { joinConversation } from '../socket/realtime'
-import { deleteConversation } from './admin'
+import { deleteConversation, joinedSet, postSystemMessage, removeMember } from './chat'
 import { geocode } from './geocode'
-import { joinedSet, postSystemMessage, removeMember } from './chat'
 import { awardXp } from './xp'
 
 const gameInclude = {
@@ -75,14 +75,22 @@ type CreateGameInput = {
   placeLng?: number | null
 }
 
-// Точка своего места: что поставил организатор, иначе ищем по адресу.
-// Не нашлось — не беда, игра просто не появится на карте
-async function placePoint(input: CreateGameInput, cityId: number) {
-  if (input.locationId || !input.place) return { placeLat: null, placeLng: null }
-  if (input.placeLat != null && input.placeLng != null) return { placeLat: input.placeLat, placeLng: input.placeLng }
-  const city = await prisma.city.findUniqueOrThrow({ where: { id: cityId }, select: { lat: true, lng: true } })
-  const point = await geocode(input.place, city)
-  return { placeLat: point?.lat ?? null, placeLng: point?.lng ?? null }
+// Точку, которую поставил организатор, сохраняем сразу. Иначе ищем по адресу уже после
+// ответа — Nominatim бывает медленным, а игра на карте может появиться и через пару секунд
+function placePoint(input: CreateGameInput) {
+  if (input.locationId || !input.place || input.placeLat == null || input.placeLng == null) {
+    return { placeLat: null, placeLng: null }
+  }
+  return { placeLat: input.placeLat, placeLng: input.placeLng }
+}
+
+function findPointLater(gameId: number, input: CreateGameInput, cityId: number) {
+  if (input.locationId || !input.place || input.placeLat != null) return
+  ;(async () => {
+    const city = await prisma.city.findUniqueOrThrow({ where: { id: cityId }, select: { lat: true, lng: true } })
+    const point = await geocode(input.place, city)
+    if (point) await prisma.game.updateMany({ where: { id: gameId, place: input.place }, data: { placeLat: point.lat, placeLng: point.lng } })
+  })().catch((err) => console.error('game point lookup failed', err))
 }
 
 export async function createGame(userId: number, input: CreateGameInput) {
@@ -97,7 +105,6 @@ export async function createGame(userId: number, input: CreateGameInput) {
     cityId = location.cityId
   }
   if (!cityId) throw badRequest('Сначала выбери город в профиле')
-  const point = await placePoint(input, cityId)
 
   const game = await prisma.game.create({
     data: {
@@ -105,7 +112,7 @@ export async function createGame(userId: number, input: CreateGameInput) {
       gameName: input.gameName,
       description: input.description,
       place: input.locationId ? '' : input.place,
-      ...point,
+      ...placePoint(input),
       startsAt: input.startsAt,
       maxPlayers: input.maxPlayers,
       location: input.locationId ? { connect: { id: input.locationId } } : undefined,
@@ -119,6 +126,7 @@ export async function createGame(userId: number, input: CreateGameInput) {
   })
 
   joinConversation([userId], game.conversationId)
+  findPointLater(game.id, input, cityId)
   await awardXp(userId, 'createGame', game.id)
   return toGameDto(game, true)
 }
@@ -189,7 +197,6 @@ export async function updateGame(userId: number, gameId: number, input: CreateGa
     if (!location) throw badRequest('Локация не найдена', { locationId: 'Такой локации нет' })
     cityId = location.cityId
   }
-  const point = await placePoint(input, cityId)
 
   await prisma.game.update({
     where: { id: gameId },
@@ -198,13 +205,14 @@ export async function updateGame(userId: number, gameId: number, input: CreateGa
       gameName: input.gameName,
       description: input.description,
       place: input.locationId ? '' : input.place,
-      ...point,
+      ...placePoint(input),
       startsAt: input.startsAt,
       maxPlayers: input.maxPlayers,
       locationId: input.locationId ?? null,
       cityId,
     },
   })
+  findPointLater(gameId, input, cityId)
   if (game.startsAt.getTime() !== input.startsAt.getTime()) {
     const when = input.startsAt.toLocaleString('ru-RU', { timeZone: 'Asia/Almaty', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
     await postSystemMessage(game.conversationId, `Организатор перенёс игру на ${when}`)

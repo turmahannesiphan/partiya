@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, chatApi, usersApi } from '../api'
+
+import { chatApi, usersApi } from '../api'
 import type { SuggestedUser, User } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Avatar } from '../components/Avatar'
 import { LevelBadge } from '../components/Level'
+import { errorText } from '../lib/errors'
 
 export function PeoplePage() {
   const { user } = useAuth()
@@ -50,7 +52,7 @@ export function PeoplePage() {
       const { conversationId } = await chatApi.openDirect(u.id)
       navigate(`/chats/${conversationId}`)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не получилось открыть чат')
+      setError(errorText(err, 'Не получилось открыть чат'))
       setPendingId(null)
     }
   }

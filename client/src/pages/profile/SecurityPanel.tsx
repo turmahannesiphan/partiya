@@ -1,10 +1,10 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { type ChangeEvent, type FormEvent,useState } from 'react'
+
 import { ApiError, authApi } from '../../api'
 import { Field } from '../../components/Field'
 
 const EMPTY = { currentPassword: '', password: '', passwordConfirm: '' }
 
-// Смена пароля и выход на чужих устройствах — на случай, если пароль утёк
 export function SecurityPanel() {
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState(EMPTY)

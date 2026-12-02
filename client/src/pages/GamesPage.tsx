@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { type FormEvent, type ReactNode,useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+
 import { adminApi, ApiError, gamesApi, metaApi } from '../api'
 import type { Game, Location } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
@@ -8,10 +9,12 @@ import { Avatar } from '../components/Avatar'
 import { Field } from '../components/Field'
 import { Icon } from '../components/Icon'
 import { Modal } from '../components/Modal'
-import { PointPicker, type LatLng } from '../components/PointPicker'
+import { type LatLng,PointPicker } from '../components/PointPicker'
 import { ShareButton } from '../components/ShareButton'
+import { errorText } from '../lib/errors'
 import { gameDateParts, plural } from '../lib/format'
 import { isStaff } from '../lib/roles'
+import { usePending } from '../lib/usePending'
 
 type When = 'all' | 'today' | 'weekend' | 'week'
 
@@ -48,11 +51,10 @@ export function GamesPage() {
   // null — модалка закрыта, 'new' — новая игра, иначе редактируем эту
   const [editing, setEditing] = useState<Game | 'new' | null>(null)
   const [error, setError] = useState('')
-  // id игры, по которой идёт запрос, — чтобы двойной клик не слал второй
-  const [pendingId, setPendingId] = useState<number | null>(null)
 
   // фильтры живут в адресе — ссылкой можно поделиться, «назад» их не теряет
   const [params, setParams] = useSearchParams()
+  const { hash } = useLocation()
   const q = params.get('q') ?? ''
   const when = (WHEN.find((w) => w.id === params.get('when'))?.id ?? 'all') as When
   const onlyFree = params.get('free') === '1'
@@ -71,13 +73,13 @@ export function GamesPage() {
     )
 
   useEffect(() => {
-    gamesApi.list().then((r) => setGames(r.games)).catch(() => setError('Не удалось загрузить игры. Обновите страницу'))
+    gamesApi.list().then((r) => setGames(r.games)).catch(() => setError('Не удалось загрузить игры. обнови страницу'))
   }, [])
 
   useEffect(() => {
-    if (!games || !location.hash) return
-    document.querySelector(location.hash)?.scrollIntoView({ block: 'center' })
-  }, [games])
+    if (!games || !hash) return
+    document.querySelector(hash)?.scrollIntoView({ block: 'center' })
+  }, [games, hash])
 
   const visible = useMemo(() => {
     if (!games) return null
@@ -92,52 +94,30 @@ export function GamesPage() {
   }, [games, q, when, onlyFree, onlyMine])
 
   const staff = isStaff(user?.role)
+  const { pendingId, run } = usePending(setError)
 
   const remove = async (g: Game, asHost: boolean) => {
     const question = asHost
       ? `Отменить игру «${g.title}»? Чат игры удалится у всех участников.`
       : `Удалить игру «${g.title}» вместе с её чатом? Это нельзя отменить.`
     if (!window.confirm(question)) return
-    setError('')
-    setPendingId(g.id)
-    try {
+    await run(g.id, 'Не получилось удалить', async () => {
       await (asHost ? gamesApi.cancel(g.id) : adminApi.deleteGame(g.id))
       setGames((list) => list?.filter((x) => x.id !== g.id) ?? null)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не получилось удалить')
-    } finally {
-      setPendingId(null)
-    }
+    })
   }
 
   const replace = (game: Game) => setGames((list) => list?.map((g) => (g.id === game.id ? game : g)) ?? null)
 
-  const join = async (g: Game) => {
-    setError('')
-    setPendingId(g.id)
-    try {
+  const join = (g: Game) =>
+    run(g.id, 'Не получилось вступить', async () => {
       const { game } = await gamesApi.join(g.id)
       replace(game)
       refresh()
       navigate(`/chats/${game.conversationId}`)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не получилось вступить')
-    } finally {
-      setPendingId(null)
-    }
-  }
+    })
 
-  const leave = async (g: Game) => {
-    setError('')
-    setPendingId(g.id)
-    try {
-      replace((await gamesApi.leave(g.id)).game)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не получилось выйти')
-    } finally {
-      setPendingId(null)
-    }
-  }
+  const leave = (g: Game) => run(g.id, 'Не получилось выйти', async () => replace((await gamesApi.leave(g.id)).game))
 
   return (
     <div className="page games-page">
@@ -210,7 +190,7 @@ export function GamesPage() {
 
       {games?.length === 0 && (
         <div className="empty-card games-empty">
-          <p>Пока никто ничего не запланировал. Создайте первую игру — её увидят все игроки в городе.</p>
+          <p>Пока никто ничего не запланировал. Создай первую игру — её увидят все игроки в городе.</p>
           <button className="btn btn-primary" onClick={() => setEditing('new')}>
             Создать игру
           </button>
@@ -218,7 +198,7 @@ export function GamesPage() {
       )}
       {games && games.length > 0 && visible?.length === 0 && (
         <div className="empty-card games-empty">
-          <p>По этим фильтрам игр нет. Попробуйте другие даты или создайте свою.</p>
+          <p>По этим фильтрам игр нет. Попробуй другие даты или создайте свою.</p>
           <button type="button" className="btn-text" onClick={() => setParams({}, { replace: true })}>
             Сбросить фильтры
           </button>
@@ -315,8 +295,8 @@ function GameCard({ game: g, isHost, busy, onJoin, menu }: CardProps) {
 
       <div className="game-host">
         <Avatar name={g.host.username} size={24} userId={g.host.id} />
-        <span>{isHost ? 'Вы организатор' : <>Ведёт <strong>{g.host.username}</strong></>}</span>
-        {g.joined && !isHost && <span className="tag tag-green">Вы идёте</span>}
+        <span>{isHost ? 'Ты организатор' : <>Ведёт <strong>{g.host.username}</strong></>}</span>
+        {g.joined && !isHost && <span className="tag tag-green">Ты идёшь</span>}
       </div>
 
       <footer className="game-actions">
@@ -465,7 +445,7 @@ function GameModal({ game, onClose, onSaved }: { game: Game | null; onClose: () 
       setPoint(found ? [found.lat, found.lng] : null)
       setFinding(found ? 'idle' : 'none')
     } catch (err) {
-      setErrors((e) => ({ ...e, place: err instanceof ApiError ? err.message : 'Не удалось найти адрес' }))
+      setErrors((e) => ({ ...e, place: errorText(err, 'Не удалось найти адрес') }))
       setFinding('idle')
     }
   }

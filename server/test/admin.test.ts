@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
+
 import type { Socket } from 'socket.io-client'
 import request from 'supertest'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+
 import { connectSocket, registerUser, startServer, waitFor } from './helpers'
 
 let ctx: Awaited<ReturnType<typeof startServer>>
@@ -128,6 +130,17 @@ describe('админ', () => {
 
     await request(ctx.app).post(`/api/admin/users/${u.user.id}/unblock`).set('Cookie', admin.cookie).expect(200)
     await request(ctx.app).post('/api/auth/login').send({ login: u.user.username, password: 'secret123' }).expect(200)
+  })
+
+  it('поиск пользователей: _ в запросе — обычный символ, а не шаблон', async () => {
+    const admin = await withRole('admin', 'adm_s')
+    // ники получатся вида zq_12345_1 и zqx_12345_2 — LIKE 'zq_' без экранирования нашёл бы оба
+    await registerUser(ctx.app, 'zq')
+    await registerUser(ctx.app, 'zqx')
+    const res = await request(ctx.app).get('/api/admin/users').query({ q: 'zq_' }).set('Cookie', admin.cookie).expect(200)
+    const names = res.body.users.map((u: { username: string }) => u.username)
+    expect(names.length).toBeGreaterThan(0)
+    expect(names.every((n: string) => n.startsWith('zq_'))).toBe(true)
   })
 
   it('назначает модератора; админа заблокировать нельзя', async () => {

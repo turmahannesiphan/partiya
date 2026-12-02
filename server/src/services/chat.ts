@@ -1,9 +1,10 @@
 import type { Prisma } from '@prisma/client'
+
 import { isNotFound, isUniqueViolation, prisma } from '../db'
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors'
 import { levelInfo } from '../lib/levels'
 import { isStaff } from '../lib/roles'
-import { emitToConversation, joinConversation, leaveConversation } from '../socket/realtime'
+import { closeConversation, emitToConversation, joinConversation, leaveConversation } from '../socket/realtime'
 import { blockBetween } from './blocks'
 
 export const MAX_MESSAGE_LENGTH = 2000
@@ -41,8 +42,6 @@ function groupReactions(rows: { emoji: string; userId: number }[]) {
   for (const r of rows) byEmoji.set(r.emoji, [...(byEmoji.get(r.emoji) ?? []), r.userId])
   return [...byEmoji].map(([emoji, userIds]) => ({ emoji, userIds }))
 }
-
-export type MessageDto = ReturnType<typeof toMessageDto>
 
 export async function getMembership(userId: number, conversationId: number) {
   return prisma.conversationMember.findUnique({
@@ -88,6 +87,12 @@ export async function removeMember(userId: number, conversationId: number, notic
   leaveConversation(userId, conversationId)
   await postSystemMessage(conversationId, notice)
   return true
+}
+
+// Игра или группа удаляются каскадом вместе с чатом
+export async function deleteConversation(conversationId: number) {
+  await prisma.conversation.delete({ where: { id: conversationId } })
+  closeConversation(conversationId)
 }
 
 export async function listConversations(userId: number) {
@@ -191,7 +196,7 @@ export async function getMessages(
   opts: { before?: number; after?: number; limit?: number },
 ) {
   await assertCanRead(viewer, conversationId)
-  const limit = Math.min(opts.limit ?? PAGE_SIZE, 100)
+  const limit = opts.limit ?? PAGE_SIZE
 
   // after — догрузка пропущенного после переподключения, идём вперёд
   if (opts.after !== undefined) {
@@ -350,7 +355,6 @@ export async function deleteMessage(viewer: Viewer, messageId: number) {
   emitToConversation(message.conversationId, 'message:deleted', { conversationId: message.conversationId, messageId })
 }
 
-// Ставит реакцию или снимает её, если она уже стоит
 export async function toggleReaction(userId: number, messageId: number, emoji: string) {
   if (!(REACTIONS as readonly string[]).includes(emoji)) throw badRequest('Такой реакции нет')
   const message = await prisma.message.findUnique({ where: { id: messageId }, select: { conversationId: true, kind: true, deletedAt: true } })

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+
 import { metaApi } from '../api'
 import type { City, Interest } from '../api/types'
 

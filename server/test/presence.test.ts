@@ -1,6 +1,7 @@
 import type { Socket } from 'socket.io-client'
 import request from 'supertest'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+
 import { connectSocket, registerUser, startServer, waitFor } from './helpers'
 
 let ctx: Awaited<ReturnType<typeof startServer>>

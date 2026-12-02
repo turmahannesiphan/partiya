@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { ApiError, chatApi, usersApi } from '../api'
+
+import { chatApi, usersApi } from '../api'
 import type { User } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Avatar } from '../components/Avatar'
 import { LevelBadge } from '../components/Level'
 import { ReportModal } from '../components/ReportModal'
+import { errorText } from '../lib/errors'
 
 export function UserPage() {
   const { username = '' } = useParams()
@@ -23,7 +25,7 @@ export function UserPage() {
     usersApi
       .profile(username)
       .then((r) => !stale && setUser(r.user))
-      .catch((err) => !stale && setError(err instanceof ApiError ? err.message : 'Не удалось загрузить профиль'))
+      .catch((err) => !stale && setError(errorText(err, 'Не удалось загрузить профиль')))
     return () => {
       stale = true
     }
@@ -38,7 +40,7 @@ export function UserPage() {
       const { conversationId } = await chatApi.openDirect(user.id)
       navigate(`/chats/${conversationId}`)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не получилось открыть чат')
+      setError(errorText(err, 'Не получилось открыть чат'))
       setBusy(false)
     }
   }
@@ -51,7 +53,7 @@ export function UserPage() {
       await (user.blockedByMe ? usersApi.unblock(user.id) : usersApi.block(user.id))
       setUser({ ...user, blockedByMe: !user.blockedByMe })
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не получилось')
+      setError(errorText(err, 'Не получилось'))
     }
   }
 

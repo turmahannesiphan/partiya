@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ApiError, meApi } from '../../api'
+
+import { meApi } from '../../api'
 import { useAuth } from '../../auth/AuthContext'
 import { CityPicker } from '../../components/Pickers'
+import { errorText } from '../../lib/errors'
 import { OnboardingLayout } from './OnboardingLayout'
 
 export function CityStep() {
@@ -20,7 +22,7 @@ export function CityStep() {
       setUser(res.user)
       navigate('/onboarding/interests')
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не удалось сохранить')
+      setError(errorText(err, 'Не удалось сохранить'))
       setBusy(false)
     }
   }

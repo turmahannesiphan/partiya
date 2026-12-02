@@ -13,6 +13,12 @@ type Options = {
   body?: unknown
 }
 
+// сессия кончилась посреди работы (истекла, выкинули с другого устройства) — AuthProvider разлогинит
+let onUnauthorized = () => {}
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn
+}
+
 export async function http<T>(path: string, { method = 'GET', body }: Options = {}): Promise<T> {
   let res: Response
   // картинку (фото профиля) шлём как есть, остальное — JSON
@@ -31,6 +37,8 @@ export async function http<T>(path: string, { method = 'GET', body }: Options = 
   if (res.status === 204) return undefined as T
 
   const data = await res.json().catch(() => ({}))
+  // на /auth/login 401 — это просто неверный пароль
+  if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized()
   if (!res.ok) throw new ApiError(res.status, data.error ?? 'Что-то пошло не так', data.fields ?? {})
   return data as T
 }

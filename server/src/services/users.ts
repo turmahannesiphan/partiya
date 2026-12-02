@@ -1,3 +1,5 @@
+import type { Prisma } from '@prisma/client'
+
 import { prisma } from '../db'
 import { notFound } from '../lib/errors'
 import { levelInfo } from '../lib/levels'
@@ -15,18 +17,9 @@ const publicSelect = {
   avatarVersion: true,
   city: { select: { id: true, name: true } },
   interests: { select: { interest: { select: { id: true, slug: true, name: true } } } },
-} as const
+} satisfies Prisma.UserSelect
 
-type PublicUserRow = {
-  id: number
-  username: string
-  bio: string
-  xp: number
-  role: string
-  avatarVersion: number
-  city: { id: number; name: string } | null
-  interests: { interest: { id: number; slug: string; name: string } }[]
-}
+type PublicUserRow = Prisma.UserGetPayload<{ select: typeof publicSelect }>
 
 export function toPublicUser(u: PublicUserRow) {
   return {

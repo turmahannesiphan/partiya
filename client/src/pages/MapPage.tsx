@@ -1,8 +1,10 @@
 import 'leaflet/dist/leaflet.css'
+
 import L from 'leaflet'
 import { useEffect, useMemo, useState } from 'react'
 import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet'
 import { Link } from 'react-router-dom'
+
 import { gamesApi, metaApi } from '../api'
 import type { City, Game, Location } from '../api/types'
 import { useAuth } from '../auth/AuthContext'

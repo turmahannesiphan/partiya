@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
+
 import { useAuth } from '../auth/AuthContext'
 import { useChat } from '../chat/ChatContext'
+import { isStaff } from '../lib/roles'
 import { Avatar } from './Avatar'
 import { Icon, type IconName } from './Icon'
-import { isStaff } from '../lib/roles'
 import { LevelBadge } from './Level'
 import { XpToast } from './XpToast'
 

@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express'
+
 import { isAllowedOrigin } from '../config'
 import { forbidden, notFound, unauthorized } from '../lib/errors'
 import { findSession, SESSION_COOKIE } from '../lib/session'

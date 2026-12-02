@@ -1,13 +1,14 @@
 import { Router } from 'express'
 import { z } from 'zod'
+
 import { isAdmin } from '../lib/roles'
 import { id } from '../lib/validation'
 import { currentUser, requireRole } from '../middleware/auth'
 import {
   createLocation,
   deleteGame,
-  deleteLocation,
   deleteGroup,
+  deleteLocation,
   listAllGames,
   listAllGroups,
   listLocations,
@@ -16,8 +17,8 @@ import {
   setRole,
   updateLocation,
 } from '../services/admin'
-import { listReports, resolveReport } from '../services/reports'
 import { deleteMessage } from '../services/chat'
+import { listReports, resolveReport } from '../services/reports'
 
 // Весь роутер — для модераторов и админа (проверка в app.ts), отдельные действия — только админу
 export const adminRouter = Router()

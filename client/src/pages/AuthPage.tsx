@@ -1,9 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { type FormEvent,useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+
 import { ApiError, authApi } from '../api'
 import { afterLoginPath, useAuth } from '../auth/AuthContext'
 import { Field } from '../components/Field'
 import { TableScene } from '../components/TableScene'
+import { errorText } from '../lib/errors'
 
 type Mode = 'login' | 'register'
 
@@ -71,7 +73,7 @@ function LoginForm() {
       setUser(user)
       navigate(afterLoginPath(user), { replace: true })
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не получилось войти')
+      setError(errorText(err, 'Не получилось войти'))
     } finally {
       setBusy(false)
     }

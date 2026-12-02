@@ -1,8 +1,12 @@
+import type { Prisma } from '@prisma/client'
+
 import { prisma } from '../db'
 import { badRequest, notFound } from '../lib/errors'
 import { levelInfo } from '../lib/levels'
 import { asRole } from '../lib/roles'
-import { closeConversation, disconnectUser } from '../socket/realtime'
+import { likeSafe } from '../lib/search'
+import { disconnectUser } from '../socket/realtime'
+import { deleteConversation } from './chat'
 
 const userSelect = {
   id: true,
@@ -13,9 +17,9 @@ const userSelect = {
   blockedAt: true,
   createdAt: true,
   lastSeenAt: true,
-} as const
+} satisfies Prisma.UserSelect
 
-type UserRow = { id: number; username: string; email: string; role: string; xp: number; blockedAt: Date | null; createdAt: Date; lastSeenAt: Date }
+type UserRow = Prisma.UserGetPayload<{ select: typeof userSelect }>
 
 function toAdminUser(u: UserRow) {
   return {
@@ -31,14 +35,21 @@ function toAdminUser(u: UserRow) {
 }
 
 // В отличие от обычного поиска — с заблокированными и с email
-export async function listUsers(q: string | undefined) {
+export async function listUsers(query: string | undefined) {
+  if (!query) {
+    const users = await prisma.user.findMany({ orderBy: { createdAt: 'desc' }, take: 100, select: userSelect })
+    return users.map(toAdminUser)
+  }
+  const q = query.toLowerCase()
+  const { literal, needsCheck } = likeSafe(q)
   const users = await prisma.user.findMany({
-    where: q ? { OR: [{ username: { contains: q.toLowerCase() } }, { email: { contains: q.toLowerCase() } }] } : {},
+    where: { OR: [{ username: { contains: literal } }, { email: { contains: literal } }] },
     orderBy: { createdAt: 'desc' },
-    take: 100,
+    take: needsCheck ? 500 : 100,
     select: userSelect,
   })
-  return users.map(toAdminUser)
+  const found = needsCheck ? users.filter((u) => u.username.includes(q) || u.email.includes(q)).slice(0, 100) : users
+  return found.map(toAdminUser)
 }
 
 async function findTarget(adminId: number, userId: number) {
@@ -111,12 +122,6 @@ export async function listAllGroups() {
     membersCount: g.conversation._count.members,
     conversationId: g.conversationId,
   }))
-}
-
-// Удаляем чат — игра или группа уходят каскадом вместе с участниками и сообщениями
-export async function deleteConversation(conversationId: number) {
-  await prisma.conversation.delete({ where: { id: conversationId } })
-  closeConversation(conversationId)
 }
 
 export async function deleteGame(gameId: number) {

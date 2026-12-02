@@ -1,56 +1,42 @@
 import { Router } from 'express'
-import rateLimit from 'express-rate-limit'
 import { z } from 'zod'
-import { config } from '../config'
+
 import { isUniqueViolation, prisma } from '../db'
 import { badRequest, conflict, forbidden, unauthorized } from '../lib/errors'
 import { hashPassword, verifyPassword } from '../lib/password'
 import { createSession, deleteOtherSessions, deleteSession, SESSION_COOKIE, sessionCookieOptions } from '../lib/session'
 import { emailSchema, passwordSchema, usernameSchema } from '../lib/validation'
-import { requireAuth } from '../middleware/auth'
+import { currentUser, requireAuth } from '../middleware/auth'
+import { byUser, limiter } from '../middleware/rateLimit'
 import { getMe } from '../services/users'
 import { disconnectSession } from '../socket/realtime'
 
 export const authRouter = Router()
 
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: config.isTest ? 1000 : 20,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  message: { error: 'Слишком много попыток, попробуй позже' },
-})
+const MIN15 = 15 * 60 * 1000
+
+const authLimiter = limiter({ windowMs: MIN15, limit: 20, message: 'Слишком много попыток, попробуй позже' })
 
 // Успешные входы не считаем — лимит нужен против перебора пароля
-const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: config.isTest ? 1000 : 10,
-  skipSuccessfulRequests: true,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  message: { error: 'Слишком много неудачных попыток, подожди 15 минут' },
+const loginLimiter = limiter({
+  windowMs: MIN15,
+  limit: 10,
+  skipSuccessful: true,
+  message: 'Слишком много неудачных попыток, подожди 15 минут',
 })
 
-// Второй лимит — на сам аккаунт: перебор одного пароля с многих IP он тоже остановит,
-// и не зависит от того, правильно ли настроен TRUST_PROXY за прокси хостинга
-const accountLoginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: config.isTest ? 1000 : 20,
-  skipSuccessfulRequests: true,
-  keyGenerator: (req) => `login:${String(req.body?.login ?? '').trim().toLowerCase().slice(0, 254)}`,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  message: { error: 'Слишком много неудачных попыток входа в этот аккаунт, подожди 15 минут' },
+// Ключ — логин вместе с IP. Только по логину было нельзя: любой мог ввести 20 раз
+// неверный пароль к чужому нику, и хозяин 15 минут не мог зайти
+const accountLoginLimiter = limiter({
+  windowMs: MIN15,
+  limit: 5,
+  skipSuccessful: true,
+  key: (req) => `login:${req.ip}:${String(req.body?.login ?? '').trim().toLowerCase().slice(0, 254)}`,
+  message: 'Слишком много неудачных попыток входа в этот аккаунт, подожди 15 минут',
 })
 
-// Проверка ника дёргается на каждый ввод — у неё свой, мягкий лимит
-const usernameLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: config.isTest ? 1000 : 300,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  message: { error: 'Слишком много проверок, попробуй позже' },
-})
+// ник проверяется на каждый ввод, поэтому лимит мягкий
+const usernameLimiter = limiter({ windowMs: MIN15, limit: 300, message: 'Слишком много проверок, попробуй позже' })
 
 const registerSchema = z
   .object({
@@ -129,15 +115,12 @@ authRouter.post('/logout', async (req, res) => {
   res.status(204).end()
 })
 
-// Неверный текущий пароль — тот же перебор, что и при входе, только из чужой открытой сессии
-const passwordChangeLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: config.isTest ? 1000 : 5,
-  skipSuccessfulRequests: true,
-  keyGenerator: (req) => `user:${req.userId}`,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  message: { error: 'Слишком много попыток, подожди 15 минут' },
+const passwordChangeLimiter = limiter({
+  windowMs: MIN15,
+  limit: 5,
+  skipSuccessful: true,
+  key: byUser,
+  message: 'Слишком много попыток, подожди 15 минут',
 })
 
 const changePasswordSchema = z
@@ -161,26 +144,27 @@ async function logoutOtherDevices(userId: number, sessionId: number) {
   return ids.length
 }
 
-// Старый пароль мог утечь — поэтому после смены выкидываем все остальные устройства
+// старый пароль мог утечь, так что остальные устройства выкидываем
 authRouter.post('/password', requireAuth, passwordChangeLimiter, async (req, res) => {
+  const me = currentUser(req)
   const data = changePasswordSchema.parse(req.body)
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId! }, select: { passwordHash: true } })
-  // 400, а не 401: клиент на 401 считает, что сессия кончилась, и выкидывает на вход
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: me.id }, select: { passwordHash: true } })
+  // 400, а не 401 — это ошибка в поле формы, а не конец сессии
   if (!(await verifyPassword(data.currentPassword, user.passwordHash))) {
     throw badRequest('Неверный текущий пароль', { currentPassword: 'Неверный пароль' })
   }
 
-  await prisma.user.update({ where: { id: req.userId! }, data: { passwordHash: await hashPassword(data.password) } })
-  await logoutOtherDevices(req.userId!, req.sessionId!)
+  await prisma.user.update({ where: { id: me.id }, data: { passwordHash: await hashPassword(data.password) } })
+  await logoutOtherDevices(me.id, req.sessionId!)
   res.status(204).end()
 })
 
 authRouter.post('/logout-others', requireAuth, async (req, res) => {
-  res.json({ count: await logoutOtherDevices(req.userId!, req.sessionId!) })
+  res.json({ count: await logoutOtherDevices(currentUser(req).id, req.sessionId!) })
 })
 
 authRouter.get('/me', requireAuth, async (req, res) => {
-  res.json({ user: await getMe(req.userId!) })
+  res.json({ user: await getMe(currentUser(req).id) })
 })
 
 authRouter.get('/username-available', usernameLimiter, async (req, res) => {

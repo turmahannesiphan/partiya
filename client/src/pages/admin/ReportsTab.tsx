@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { adminApi, ApiError } from '../../api'
+
+import { adminApi } from '../../api'
 import type { AdminReport } from '../../api/types'
 import { useAuth } from '../../auth/AuthContext'
+import { errorText } from '../../lib/errors'
 import { formatShort } from '../../lib/format'
 import { isAdmin } from '../../lib/roles'
 
@@ -36,7 +38,7 @@ export function ReportsTab() {
         setItems((list) => list?.filter((x) => x.id !== r.id) ?? null)
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не получилось')
+      setError(errorText(err, 'Не получилось'))
     } finally {
       setPendingId(null)
     }

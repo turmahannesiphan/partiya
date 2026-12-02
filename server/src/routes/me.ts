@@ -1,5 +1,6 @@
 import express, { Router } from 'express'
 import { z } from 'zod'
+
 import { prisma } from '../db'
 import { badRequest } from '../lib/errors'
 import { id } from '../lib/validation'

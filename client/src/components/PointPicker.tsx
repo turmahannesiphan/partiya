@@ -1,4 +1,5 @@
 import 'leaflet/dist/leaflet.css'
+
 import L from 'leaflet'
 import { useEffect } from 'react'
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
@@ -14,7 +15,6 @@ function Picker({ point, onPick }: { point: LatLng | null; onPick: (p: LatLng) =
     const timer = setTimeout(() => map.invalidateSize(), 100)
     return () => clearTimeout(timer)
   }, [map])
-  // точку нашли по адресу — показываем её
   useEffect(() => {
     if (point) map.setView(point, Math.max(map.getZoom(), 15))
   }, [point, map])

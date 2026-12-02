@@ -1,5 +1,7 @@
 import crypto from 'node:crypto'
+
 import type { CookieOptions } from 'express'
+
 import { config } from '../config'
 import { prisma } from '../db'
 
@@ -43,7 +45,7 @@ export async function deleteSession(id: number) {
   await prisma.session.deleteMany({ where: { id } })
 }
 
-// Все сессии пользователя, кроме текущей. Возвращает id — чтобы отцепить их сокеты
+// id возвращаем, чтобы потом отцепить сокеты этих сессий
 export async function deleteOtherSessions(userId: number, keepId: number) {
   const others = await prisma.session.findMany({ where: { userId, id: { not: keepId } }, select: { id: true } })
   const ids = others.map((s) => s.id)

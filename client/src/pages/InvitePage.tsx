@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+
 import { ApiError, gamesApi, groupsApi } from '../api'
 import type { Game, Group } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { ShareButton } from '../components/ShareButton'
+import { errorText } from '../lib/errors'
 import { formatGameDate, plural } from '../lib/format'
 import { clearReturn } from '../lib/returnTo'
-import { ShareButton } from '../components/ShareButton'
 
-// Страница по ссылке-приглашению: показываем игру или группу и даём вступить в один клик
 export function InvitePage({ kind }: { kind: 'game' | 'group' }) {
   const id = Number(useParams().id)
   const { refresh } = useAuth()
@@ -39,7 +40,7 @@ export function InvitePage({ kind }: { kind: 'game' | 'group' }) {
       refresh()
       navigate(`/chats/${joined.conversationId}`)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не получилось вступить')
+      setError(errorText(err, 'Не получилось вступить'))
       setBusy(false)
     }
   }

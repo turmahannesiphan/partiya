@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
+
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
 import { createApp } from '../src/app'
 import { registerUser, startServer } from './helpers'
 
@@ -60,9 +62,7 @@ describe('группы', () => {
       expect(res.body.groups.map((g: { name: string }) => g.name)).toContain(`Ёлочные Настольщики ${tag}`)
     }
   })
-})
 
-describe('опыт', () => {
   it('создатель удаляет свою группу, участник — нет', async () => {
     const owner = await registerUser(ctx.app, 'owner')
     const member = await registerUser(ctx.app, 'member')
@@ -81,7 +81,9 @@ describe('опыт', () => {
     const users = await request(ctx.app).get('/api/users/search').query({ q: '%%' }).set('Cookie', u.cookie).expect(200)
     expect(users.body.users).toHaveLength(0)
   })
+})
 
+describe('опыт', () => {
   it('за создание групп опыт начисляется не больше 3 раз в сутки', async () => {
     const u = await registerUser(ctx.app, 'farmer')
     const before = await xpOf(u.cookie)

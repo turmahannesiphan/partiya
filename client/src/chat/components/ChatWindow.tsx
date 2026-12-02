@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { adminApi, ApiError, chatApi, usersApi } from '../../api'
-import { useAuth } from '../../auth/AuthContext'
-import { isStaff } from '../../lib/roles'
+
+import { adminApi, chatApi, usersApi } from '../../api'
 import type { ConversationDetail, ReplyPreview } from '../../api/types'
-import { ReportModal } from '../../components/ReportModal'
-import { ShareButton } from '../../components/ShareButton'
-import type { ChatMessage } from '../reducer'
+import { useAuth } from '../../auth/AuthContext'
 import { Avatar } from '../../components/Avatar'
 import { LevelBadge } from '../../components/Level'
+import { ReportModal } from '../../components/ReportModal'
+import { ShareButton } from '../../components/ShareButton'
+import { errorText } from '../../lib/errors'
 import { formatGameDate, plural } from '../../lib/format'
+import { isStaff } from '../../lib/roles'
 import { useChat } from '../ChatContext'
+import type { ChatMessage } from '../reducer'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 
@@ -35,7 +37,7 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
     // при быстром переключении ответ от прошлого чата может прийти позже — его игнорируем
     let stale = false
     const fail = (err: unknown) => {
-      if (!stale) setError(err instanceof ApiError ? err.message : 'Не удалось открыть чат')
+      if (!stale) setError(errorText(err, 'Не удалось открыть чат'))
     }
 
     openThread(conversationId).catch(fail)
@@ -65,7 +67,7 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
       await adminApi.deleteMessage(m.id)
       markDeleted(m.conversationId, m.id)
     } catch (err) {
-      setModError(err instanceof ApiError ? err.message : 'Не удалось удалить')
+      setModError(errorText(err, 'Не удалось удалить'))
     }
   }, [markDeleted])
 
@@ -106,7 +108,7 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
       await (block === 'me' ? usersApi.unblock(peer.id) : usersApi.block(peer.id))
       setDetail({ ...detail, block: block === 'me' ? null : 'me' })
     } catch (err) {
-      setModError(err instanceof ApiError ? err.message : 'Не получилось')
+      setModError(errorText(err, 'Не получилось'))
     }
   }
 

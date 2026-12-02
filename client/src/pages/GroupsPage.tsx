@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { type FormEvent,useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+
 import { adminApi, ApiError, groupsApi } from '../api'
 import type { Group } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
@@ -9,6 +10,7 @@ import { Modal } from '../components/Modal'
 import { ShareButton } from '../components/ShareButton'
 import { plural } from '../lib/format'
 import { isStaff } from '../lib/roles'
+import { usePending } from '../lib/usePending'
 
 export function GroupsPage() {
   const { user, refresh } = useAuth()
@@ -17,7 +19,6 @@ export function GroupsPage() {
   const [q, setQ] = useState('')
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
-  const [pendingId, setPendingId] = useState<number | null>(null)
 
   useEffect(() => {
     // stale: ответ на старый запрос может прийти позже нового и затереть его
@@ -39,49 +40,27 @@ export function GroupsPage() {
   }, [q])
 
   const staff = isStaff(user?.role)
+  const { pendingId, run } = usePending(setError)
 
   const remove = async (g: Group, asOwner: boolean) => {
     if (!window.confirm(`Удалить группу «${g.name}» вместе с её чатом? Это нельзя отменить.`)) return
-    setError('')
-    setPendingId(g.id)
-    try {
+    await run(g.id, 'Не получилось удалить', async () => {
       await (asOwner ? groupsApi.remove(g.id) : adminApi.deleteGroup(g.id))
       setGroups((list) => list?.filter((x) => x.id !== g.id) ?? null)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не получилось удалить')
-    } finally {
-      setPendingId(null)
-    }
+    })
   }
 
   const replace = (group: Group) => setGroups((list) => list?.map((g) => (g.id === group.id ? group : g)) ?? null)
 
-  const join = async (g: Group) => {
-    setError('')
-    setPendingId(g.id)
-    try {
+  const join = (g: Group) =>
+    run(g.id, 'Не получилось вступить', async () => {
       const { group } = await groupsApi.join(g.id)
       replace(group)
       refresh()
       navigate(`/chats/${group.conversationId}`)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не получилось вступить')
-    } finally {
-      setPendingId(null)
-    }
-  }
+    })
 
-  const leave = async (g: Group) => {
-    setError('')
-    setPendingId(g.id)
-    try {
-      replace((await groupsApi.leave(g.id)).group)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не получилось выйти')
-    } finally {
-      setPendingId(null)
-    }
-  }
+  const leave = (g: Group) => run(g.id, 'Не получилось выйти', async () => replace((await groupsApi.leave(g.id)).group))
 
   // свой город — наверх
   const sorted = groups && [...groups].sort((a, b) => Number(b.city?.id === user?.city?.id) - Number(a.city?.id === user?.city?.id))
@@ -113,7 +92,7 @@ export function GroupsPage() {
               <div className="card-top">
                 {g.city && <span className="tag">{g.city.name}</span>}
                 {mine && <span className="tag">твоя группа</span>}
-                {((g.joined && !mine) || (staff && !g.joined) || mine || staff) && (
+                {(mine || staff || g.joined) && (
                   <ActionMenu label={`Ещё действия с группой «${g.name}»`}>
                     {staff && !g.joined && <MenuLink to={`/chats/${g.conversationId}`}>Посмотреть чат</MenuLink>}
                     {g.joined && !mine && (

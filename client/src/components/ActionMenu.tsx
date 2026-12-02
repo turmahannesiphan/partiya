@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { type KeyboardEvent, type ReactNode,useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 // Меню «•••» для второстепенных и опасных действий карточки.
@@ -58,7 +58,6 @@ export function ActionMenu({ label, children }: { label: string; children: React
         </svg>
       </button>
       {open && (
-        // клик по любому пункту закрывает меню
         <div id={menuId} className="menu-list" role="menu" onClick={() => setOpen(false)}>
           {children}
         </div>

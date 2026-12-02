@@ -47,7 +47,6 @@ export type ChatAction =
   | { type: 'read/remote'; conversationId: number; userId: number; messageId: number }
   | { type: 'read/members'; conversationId: number; reads: Record<number, number> }
   | { type: 'typing'; conversationId: number; userId: number; username: string }
-  | { type: 'typing/stop'; conversationId: number; userId: number }
   | { type: 'typing/expire'; now: number }
   | { type: 'presence'; userId: number; online: boolean }
   | { type: 'presence/bulk'; online: number[]; checked: number[] }
@@ -193,13 +192,6 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
           [action.conversationId]: { ...current, [action.userId]: { username: action.username, until: Date.now() + 4000 } },
         },
       }
-    }
-
-    case 'typing/stop': {
-      const current = state.typing[action.conversationId]
-      if (!current?.[action.userId]) return state
-      const { [action.userId]: _removed, ...rest } = current
-      return { ...state, typing: { ...state.typing, [action.conversationId]: rest } }
     }
 
     case 'typing/expire': {

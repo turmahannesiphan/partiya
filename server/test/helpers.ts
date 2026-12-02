@@ -1,6 +1,8 @@
 import type { AddressInfo } from 'node:net'
+
 import { io as ioClient, type Socket } from 'socket.io-client'
 import request from 'supertest'
+
 import { createApp } from '../src/app'
 
 export function startServer() {

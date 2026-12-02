@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+
 import type { ConversationSummary, Message } from '../api/types'
-import { chatReducer, initialState, type ChatState } from './reducer'
+import { chatReducer, type ChatState,initialState } from './reducer'
 
 const msg = (id: number, extra: Partial<Message> = {}): Message => ({
   id,

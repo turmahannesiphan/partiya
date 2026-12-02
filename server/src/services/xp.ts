@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client'
-import { prisma, isUniqueViolation, isWriteConflict } from '../db'
+
+import { isUniqueViolation, isWriteConflict,prisma } from '../db'
 import { XP_DAILY_LIMITS, XP_REWARDS, type XpReason } from '../lib/levels'
 
 const DAY_MS = 24 * 60 * 60 * 1000

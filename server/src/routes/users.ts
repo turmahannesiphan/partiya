@@ -1,8 +1,9 @@
 import { Router } from 'express'
 import { z } from 'zod'
+
 import { prisma } from '../db'
-import { currentUser } from '../middleware/auth'
 import { id } from '../lib/validation'
+import { currentUser } from '../middleware/auth'
 import { blockUser, unblockUser } from '../services/blocks'
 import { getProfile, searchUsers, suggestPlayers } from '../services/users'
 

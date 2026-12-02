@@ -1,5 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, type ReactNode,useCallback, useContext, useEffect, useState } from 'react'
+
 import { ApiError, authApi } from '../api'
+import { setUnauthorizedHandler } from '../api/http'
 import type { Me, OnboardingStep } from '../api/types'
 import { peekReturn } from '../lib/returnTo'
 
@@ -19,6 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    setUnauthorizedHandler(() => setUser(null))
     authApi
       .me()
       .then((res) => setUser(res.user))

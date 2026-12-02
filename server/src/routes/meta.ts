@@ -1,4 +1,5 @@
 import { Router } from 'express'
+
 import { prisma } from '../db'
 import { id } from '../lib/validation'
 import { currentUser } from '../middleware/auth'

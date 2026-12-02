@@ -1,9 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { type FormEvent,useEffect, useState } from 'react'
+
 import { adminApi, ApiError, metaApi } from '../../api'
 import type { AdminLocation, City, Location, LocationInput } from '../../api/types'
 import { Field } from '../../components/Field'
 import { Modal } from '../../components/Modal'
 import { PointPicker } from '../../components/PointPicker'
+import { errorText } from '../../lib/errors'
 
 const KINDS: { id: Location['kind']; label: string }[] = [
   { id: 'anticafe', label: 'Антикафе' },
@@ -36,7 +38,7 @@ export function LocationsTab() {
       await adminApi.deleteLocation(l.id)
       setItems((list) => list?.filter((x) => x.id !== l.id) ?? null)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не удалось удалить')
+      setError(errorText(err, 'Не удалось удалить'))
     } finally {
       setPendingId(null)
     }

@@ -3,7 +3,9 @@
 // С --if-missing (так зовёт сервер при старте на хостинге) только создаёт админа, если его ещё нет,
 // а без переменных молча выходит — иначе каждый перезапуск выкидывал бы админа из сессий
 import 'dotenv/config'
+
 import { z } from 'zod'
+
 import { prisma } from '../src/db'
 import { hashPassword } from '../src/lib/password'
 import { emailSchema, passwordSchema } from '../src/lib/validation'

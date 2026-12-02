@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { adminApi, ApiError } from '../api'
+
+import { adminApi } from '../api'
 import type { AdminGame, AdminGroup, AdminUser } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Avatar } from '../components/Avatar'
 import { LevelBadge } from '../components/Level'
+import { errorText } from '../lib/errors'
 import { formatGameDate } from '../lib/format'
 import { isAdmin, ROLE_LABEL } from '../lib/roles'
 import { LocationsTab } from './admin/LocationsTab'
@@ -62,8 +64,6 @@ export function AdminPage() {
     </div>
   )
 }
-
-const errorText = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback)
 
 function UsersTab({ myId }: { myId: number }) {
   const [q, setQ] = useState('')
@@ -176,8 +176,7 @@ function useDeletableList<T extends { id: number }>(load: () => Promise<T[]>, re
     return () => {
       stale = true
     }
-    // load и remove — функции уровня модуля, не меняются между рендерами
-  }, [])
+  }, [load])
 
   const del = async (item: T, question: string) => {
     if (!window.confirm(question)) return

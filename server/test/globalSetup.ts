@@ -1,5 +1,6 @@
 import { execSync } from 'node:child_process'
 import path from 'node:path'
+
 import { TEST_DATABASE_URL } from './dbUrl'
 
 // Каждый прогон — с чистой базы и через те же миграции, что и прод

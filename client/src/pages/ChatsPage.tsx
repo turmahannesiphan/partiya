@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
-import { ConversationList } from '../chat/components/ConversationList'
+
 import { ChatWindow } from '../chat/components/ChatWindow'
+import { ConversationList } from '../chat/components/ConversationList'
 
 export function ChatsPage() {
   const { id } = useParams()

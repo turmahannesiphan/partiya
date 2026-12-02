@@ -1,8 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { type ReactNode,useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ApiError, meApi, metaApi } from '../../api'
+
+import { meApi, metaApi } from '../../api'
 import type { Location } from '../../api/types'
 import { useAuth } from '../../auth/AuthContext'
+import { errorText } from '../../lib/errors'
 import { peekReturn } from '../../lib/returnTo'
 import { OnboardingLayout } from './OnboardingLayout'
 
@@ -135,7 +137,7 @@ export function TutorialStep() {
       setUser(res.user)
       navigate(peekReturn() ?? '/games', { replace: true })
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не удалось завершить')
+      setError(errorText(err, 'Не удалось завершить'))
       setBusy(false)
     }
   }

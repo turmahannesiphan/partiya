@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config'
+
 import { TEST_DATABASE_URL } from './test/dbUrl'
 
 export default defineConfig({

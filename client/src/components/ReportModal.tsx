@@ -1,5 +1,7 @@
-import { useState, type FormEvent } from 'react'
-import { ApiError, reportsApi } from '../api'
+import { type FormEvent,useState } from 'react'
+
+import { reportsApi } from '../api'
+import { errorText } from '../lib/errors'
 import { Field } from './Field'
 import { Modal } from './Modal'
 
@@ -28,7 +30,7 @@ export function ReportModal({ target, subject, onClose }: Props) {
       await reportsApi.create({ ...target, reason })
       setSent(true)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не получилось отправить')
+      setError(errorText(err, 'Не получилось отправить'))
     } finally {
       setBusy(false)
     }

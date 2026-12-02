@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
+
 import type { ConversationSummary } from '../../api/types'
 import { Avatar } from '../../components/Avatar'
 import { formatShort } from '../../lib/format'
