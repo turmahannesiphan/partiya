@@ -53,8 +53,9 @@ export async function deleteOtherSessions(userId: number, keepId: number) {
   return ids
 }
 
+// процедура из миграции sql_features
 export async function deleteExpiredSessions() {
-  await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } })
+  await prisma.$executeRaw`CALL delete_expired_sessions()`
 }
 
 export function sessionCookieOptions(): CookieOptions {

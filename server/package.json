@@ -12,7 +12,8 @@
     "db:reset": "prisma migrate reset --force",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "admin:create": "tsx scripts/create-admin.ts"
+    "admin:create": "tsx scripts/create-admin.ts",
+    "db:demo": "tsx --env-file=.env scripts/db-demo.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

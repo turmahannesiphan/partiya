@@ -64,7 +64,7 @@ npm run dev        # API на :4000, фронт на :5173
 
 ## Стек
 
-- **server** — Express 5, Socket.IO, Prisma + PostgreSQL, zod, bcrypt
+- **server** — Express 5, Socket.IO, Prisma + PostgreSQL, zod, bcrypt. Про саму базу — [DATABASE.md](DATABASE.md)
 - **client** — React 18 + Vite, react-router, socket.io-client, Leaflet + OpenStreetMap
 
 ## Структура

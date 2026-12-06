@@ -139,18 +139,12 @@ export async function listConversations(userId: number) {
   })
 }
 
-// Непрочитанные во всех чатах одним запросом, а не COUNT на каждый чат.
-// У каждого участника свой lastReadMessageId, поэтому через groupBy Prisma не выразить.
-// senderId <> userId отсекает и свои сообщения, и системные (у них senderId NULL)
+// Непрочитанные во всех чатах одним запросом — SQL-функция unread_counts из миграции sql_features
 async function unreadCounts(userId: number) {
-  const rows = await prisma.$queryRaw<{ conversationId: number; unread: bigint | number }[]>`
-    SELECT cm."conversationId" AS "conversationId", COUNT(m."id") AS "unread"
-    FROM "ConversationMember" cm
-    JOIN "Message" m ON m."conversationId" = cm."conversationId" AND m."id" > cm."lastReadMessageId"
-    WHERE cm."userId" = ${userId} AND m."senderId" <> ${userId} AND m."deletedAt" IS NULL
-    GROUP BY cm."conversationId"
+  const rows = await prisma.$queryRaw<{ conversationId: number; unread: number }[]>`
+    SELECT "conversationId", "unread" FROM unread_counts(${userId}::int)
   `
-  return new Map(rows.map((r) => [Number(r.conversationId), Number(r.unread)]))
+  return new Map(rows.map((r) => [r.conversationId, r.unread]))
 }
 
 export async function getConversation(viewer: Viewer, conversationId: number) {
@@ -262,10 +256,6 @@ export async function sendMessage(
         data: { conversationId, senderId: userId, body, clientId, replyToId },
         include: messageInclude,
       })
-      await tx.conversation.update({
-        where: { id: conversationId },
-        data: { lastMessageAt: created.createdAt },
-      })
       // своё сообщение сразу считаем прочитанным
       await tx.conversationMember.update({
         where: { conversationId_userId: { conversationId, userId } },
@@ -292,7 +282,6 @@ export async function postSystemMessage(conversationId: number, body: string) {
     data: { conversationId, body, kind: 'system' },
     include: messageInclude,
   })
-  await prisma.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: message.createdAt } })
   emitToConversation(conversationId, 'message:new', toMessageDto(message))
 }
 
