@@ -1,0 +1,41 @@
+[project]
+name = "partiya-server"
+version = "0.2.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "asyncpg",
+    "python-socketio",
+    "bcrypt",
+    "httpx",
+    "python-dotenv",
+    "tzdata>=2026.6",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff",
+    "websocket-client",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.flake8-bugbear]
+# Depends(...) в аргументах — обычный способ FastAPI
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"

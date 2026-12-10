@@ -4,25 +4,27 @@
 
 ## Запуск
 
-Нужны Node.js 20+ и PostgreSQL:
+Нужны Node.js 20+ (для фронта), Python 3.12 через [uv](https://docs.astral.sh/uv/) и PostgreSQL:
 
 ```bash
-brew install postgresql@17 && brew services start postgresql@17
+brew install uv postgresql@17 && brew services start postgresql@17
 psql -d postgres -c "CREATE ROLE partiya LOGIN CREATEDB" -c "CREATE DATABASE partiya OWNER partiya"
 cp server/.env.example server/.env
-npm run setup      # зависимости + миграции + сид
+npm run setup      # npm-пакеты, uv sync, миграции + сид
 npm run dev        # API на :4000, фронт на :5173
 ```
 
-Открыть http://localhost:5173.
+Открыть http://localhost:5173. Vite проксирует `/api` и `/socket.io` на Python-сервер.
+
+Всё про устройство бэкенда, связку с фронтом и схему базы — в [PROJECT.md](PROJECT.md).
 
 Сид заполняет только справочники: города (Алматы, Астана, Шымкент) и интересы.
 Пользователей, игр, групп и площадок в нём нет. Чтобы проверить чат, зарегистрируй два аккаунта —
 второй в другом браузере или в окне инкогнито.
 
-Тесты: `npm test` — интеграционные на сервере (отдельная база `partiya_test`, пересоздаётся
-при каждом прогоне; адрес можно поменять в `TEST_DATABASE_URL`) и юнит-тесты редьюсера чата на клиенте.
-Линтер: `npm run lint`.
+Тесты: `npm test` — pytest на сервере (поднимает настоящий uvicorn, ходит по HTTP и сокетам; отдельная
+база `partiya_test` пересоздаётся при каждом прогоне, адрес — в `TEST_DATABASE_URL`) и юнит-тесты
+редьюсера чата на клиенте. Линтер: `npm run lint` (ESLint для клиента, ruff для сервера).
 
 За reverse-proxy (nginx, балансировщик) выставь `TRUST_PROXY=1` в `server/.env`. Без прокси оставь `0`,
 иначе `X-Forwarded-For` можно подделать и обойти лимит попыток входа.
@@ -35,16 +37,16 @@ npm run dev        # API на :4000, фронт на :5173
    скопируй *Connection string* (вида `postgresql://…neon.tech/neondb?sslmode=require`).
 2. **Код** — в репозиторий на GitHub (можно приватный).
 3. **Сайт.** На [render.com](https://render.com): *New → Blueprint*, выбери репозиторий — Render
-   прочитает `render.yaml`. Заполни переменные:
+   прочитает `render.yaml` и соберёт `Dockerfile` (Node собирает фронт, Python-образ его отдаёт). Заполни переменные:
    - `DATABASE_URL` — строка из Neon;
    - `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` — администратор создастся при первом запуске.
-     Потом `ADMIN_PASSWORD` можно удалить.
+     Потом `ADMIN_PASSWORD` можно удалить: если админ уже есть, при старте скрипт его не трогает.
 4. Через несколько минут сайт откроется на `https://partiya-….onrender.com`. Миграции и справочники
    накатываются сами при каждом запуске.
 
 Ограничения бесплатного тарифа: сервис засыпает через 15 минут без посетителей, первый заход
 после этого грузится ~30–50 секунд. Свой домен подключается в настройках сервиса — тогда
-добавь его в `CLIENT_ORIGIN`.
+добавь его в `CLIENT_ORIGIN` — адрес `*.onrender.com` при этом продолжит работать.
 
 ## Администратор и модераторы
 
@@ -64,21 +66,26 @@ npm run dev        # API на :4000, фронт на :5173
 
 ## Стек
 
-- **server** — Express 5, Socket.IO, Prisma + PostgreSQL, zod, bcrypt. Про саму базу — [DATABASE.md](DATABASE.md)
+- **server** — Python 3.12, FastAPI, python-socketio, asyncpg (чистый SQL), pydantic, bcrypt. Про саму базу — [DATABASE.md](DATABASE.md)
 - **client** — React 18 + Vite, react-router, socket.io-client, Leaflet + OpenStreetMap
 
 ## Структура
 
 ```
 server/
-  prisma/            схема, миграции, сид
-  src/
-    routes/          HTTP-эндпоинты: валидация и вызов сервиса
-    services/        бизнес-логика: chat, games, groups, users, xp
-    socket/          Socket.IO: авторизация, события чата, rate limit
-    middleware/      сессия, проверка Origin
-    lib/             пароли, сессии, уровни, валидация
-  test/              интеграционные тесты API и сокетов
+  migrations/        SQL-миграции
+  demo.sql           демо-запросы для защиты по БД
+  app/
+    main.py          сборка приложения: middleware, ошибки, роутеры, Socket.IO
+    routes/          HTTP-эндпоинты: pydantic-модели и вызов сервиса
+    services/        бизнес-логика и SQL: chat, games, groups, users, xp…
+    sockets.py       события чата, авторизация сокета, лимиты
+    realtime.py      сервер Socket.IO и комнаты
+    db.py            пул asyncpg, транзакции
+    security.py      пароли, сессии, cookie
+    migrate.py       раннер миграций и сид
+  scripts/           create_admin, db_demo
+  tests/             pytest: API, сокеты, база
 client/src/
   api/               fetch-обёртка и типы
   auth/              контекст пользователя

@@ -1,19 +1,14 @@
-# Render Blueprint: один бесплатный веб-сервис отдаёт и API, и собранный фронт.
+# Render Blueprint: один бесплатный веб-сервис в Docker отдаёт и API, и собранный фронт.
 # База — бесплатный PostgreSQL в Neon, строку подключения вставляешь в DATABASE_URL при создании.
 services:
   - type: web
     name: partiya
-    runtime: node
+    runtime: docker
     plan: free
     region: frankfurt
-    buildCommand: npm ci --include=dev && npm run build
-    startCommand: npm run start:prod -w server
+    dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     envVars:
-      - key: NODE_ENV
-        value: production
-      - key: NODE_VERSION
-        value: "22"
       # Render стоит за одним прокси — иначе лимит попыток входа считался бы на всех сразу
       - key: TRUST_PROXY
         value: "1"

@@ -2,17 +2,17 @@
   "name": "partiya",
   "private": true,
   "workspaces": [
-    "server",
     "client"
   ],
   "scripts": {
-    "setup": "npm install && npm run db:setup -w server",
-    "dev": "concurrently -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
-    "build": "npm run build -w client && npm run build -w server",
-    "start": "npm start -w server",
-    "test": "npm test -w server && npm test -w client",
-    "admin:create": "npm run admin:create -w server",
-    "lint": "eslint ."
+    "setup": "npm install && cd server && uv sync && uv run python -m app.migrate",
+    "dev": "concurrently -n server,client -c blue,green \"npm run dev:server\" \"npm run dev -w client\"",
+    "dev:server": "cd server && uv run uvicorn app.main:asgi --reload --port 4000 --no-proxy-headers",
+    "build": "npm run build -w client",
+    "test": "cd server && uv run pytest && cd .. && npm test -w client",
+    "admin:create": "cd server && uv run python -m scripts.create_admin",
+    "db:demo": "cd server && uv run python -m scripts.db_demo",
+    "lint": "eslint . && cd server && uv run ruff check ."
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

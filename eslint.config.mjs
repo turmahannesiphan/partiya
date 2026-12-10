@@ -14,13 +14,7 @@ export default tseslint.config(
       'simple-import-sort/imports': 'warn',
       'simple-import-sort/exports': 'warn',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
-      // socket.io типизируем по месту, any там осознанный
-      '@typescript-eslint/no-explicit-any': 'off',
     },
-  },
-  {
-    files: ['server/**/*.ts'],
-    languageOptions: { globals: globals.node },
   },
   {
     files: ['client/**/*.{ts,tsx}'],
